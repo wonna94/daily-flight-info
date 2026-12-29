@@ -995,9 +995,29 @@
     redBtn.className = 'red-btn';
     redBtn.textContent = '빨강';
     redBtn.title = '드래그한 글자를 빨간색으로 표시하거나 해제';
-    redBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });
-    redBtn.addEventListener('click', function () {
+    function snapshotActiveSelection() {
+      var ae = document.activeElement;
+      if (ae && ae.classList && ae.classList.contains('line-text') && card.contains(ae)) {
+        card._lastActiveTa = ae;
+        if (typeof ae.selectionStart === 'number' && typeof ae.selectionEnd === 'number' && ae.selectionEnd > ae.selectionStart) {
+          ae._lastSel = { start: ae.selectionStart, end: ae.selectionEnd };
+        }
+      }
+    }
+    var lastRedApply = 0;
+    function applyRedToSelection(e) {
+      if (e) e.preventDefault();
+      var now = Date.now();
+      if (now - lastRedApply < 300) return;
+      lastRedApply = now;
+      snapshotActiveSelection();
       var ta = card._lastActiveTa;
+      if (!ta || !card.contains(ta)) {
+        // 전역 마지막 선택도 확인
+        if (window.__lastRedTarget && card.contains(window.__lastRedTarget.ta)) {
+          ta = window.__lastRedTarget.ta;
+        }
+      }
       if (!ta || !card.contains(ta)) {
         toast('빨간색으로 바꿀 글자를 먼저 드래그해 주세요');
         return;
@@ -1007,6 +1027,10 @@
         s = ta._lastSel.start;
         en = ta._lastSel.end;
       }
+      if (!(en > s) && window.__lastRedTarget && window.__lastRedTarget.ta === ta) {
+        s = window.__lastRedTarget.start;
+        en = window.__lastRedTarget.end;
+      }
       if (!(en > s)) {
         toast('빨간색으로 바꿀 글자를 먼저 드래그해 주세요');
         return;
@@ -1015,20 +1039,28 @@
       var before = v.slice(0, s);
       var mid = v.slice(s, en);
       var after = v.slice(en);
-      var newVal;
+      var newVal, msg;
       if (before.endsWith('[[r]]') && after.startsWith('[[/r]]')) {
         newVal = before.slice(0, -5) + mid + after.slice(6);
+        msg = '빨간색을 해제했어요';
       } else if (/^\[\[r\]\][\s\S]*\[\[\/r\]\]$/.test(mid)) {
         newVal = before + stripRedTags(mid) + after;
+        msg = '빨간색을 해제했어요';
       } else {
         newVal = before + '[[r]]' + stripRedTags(mid) + '[[/r]]' + after;
+        msg = '빨간색 표시를 적용했어요';
       }
       ta.value = newVal;
       ta._lastSel = null;
+      window.__lastRedTarget = null;
       ta.dispatchEvent(new Event('input', { bubbles: true }));
       state.sample = false;
-      toast('빨간색 표시를 적용했어요');
-    });
+      toast(msg);
+    }
+    redBtn.addEventListener('pointerdown', applyRedToSelection);
+    redBtn.addEventListener('touchstart', applyRedToSelection, { passive: false });
+    redBtn.addEventListener('mousedown', applyRedToSelection);
+    redBtn.addEventListener('click', applyRedToSelection);
     foot.appendChild(redBtn);
 
     card.appendChild(foot);
@@ -1486,6 +1518,19 @@
   }
 
   function bindEvents() {
+    // iOS Safari 글자 드래그(선택 영역) 실시간 저장
+    document.addEventListener('selectionchange', function () {
+      var el = document.activeElement;
+      if (!el || !el.classList || !el.classList.contains('line-text')) return;
+      var s = el.selectionStart, en = el.selectionEnd;
+      if (typeof s === 'number' && typeof en === 'number' && en > s) {
+        el._lastSel = { start: s, end: en };
+        var c = el.closest('.sec-card');
+        if (c) c._lastActiveTa = el;
+        window.__lastRedTarget = { ta: el, start: s, end: en };
+      }
+    });
+
     // ---- 업로드 ----
     $('dropzone').addEventListener('click', function () { $('fileInput').click(); });
     $('dropzone').addEventListener('keydown', function (e) {

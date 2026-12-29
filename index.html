@@ -132,11 +132,33 @@
   }
   .pill.on { background: var(--blue); border-color: var(--blue); color: #FFFFFF; box-shadow: 0 4px 10px rgba(37, 99, 235, .25); }
   .date-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  input[type="date"] {
-    height: 42px; border-radius: 12px; border: 1px solid var(--border); padding: 0 12px;
-    font-size: 15px; font-weight: 600; color: var(--text); background: #FFFFFF; outline: none;
+  .date-btn {
+    height: 40px; border-radius: 12px; border: 1px solid var(--border); padding: 0 14px;
+    font-size: 14.5px; font-weight: 700; color: var(--text); background: #FFFFFF; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 8px;
   }
-  input[type="date"]:focus { border-color: #93C5FD; box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+  .date-btn:active { transform: scale(.97); }
+  .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .cal-title { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
+  .cal-nav {
+    width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border);
+    background: #FFFFFF; color: var(--text); font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .cal-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 11.5px; font-weight: 700; color: var(--sub); }
+  .cal-week span:first-child { color: #DC2626; }
+  .cal-week span:last-child { color: #2563EB; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .cal-day {
+    height: 40px; border-radius: 10px; border: none; background: transparent; color: var(--text);
+    font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .cal-day.empty { cursor: default; }
+  .cal-day.sun { color: #DC2626; }
+  .cal-day.sat { color: #2563EB; }
+  .cal-day.today { box-shadow: inset 0 0 0 1.5px #93C5FD; }
+  .cal-day.sel { background: var(--blue); color: #FFFFFF !important; font-weight: 800; }
+  .cal-day:not(.empty):active { transform: scale(.92); }
+  .cal-foot { display: flex; justify-content: space-between; gap: 8px; }
   .date-hint { font-size: 12px; color: var(--faint); }
 
   /* ---------- preview ---------- */
@@ -325,6 +347,14 @@
     <div class="error-box" id="uploadError" hidden></div>
   </section>
 
+  <section class="card" id="previewCard">
+    <div class="preview-head">
+      <h2 class="h2">데일리인포</h2>
+    </div>
+    <div class="canvas-wrap"><canvas id="previewCanvas" aria-label="비행편 특이사항 카드 미리보기"></canvas></div>
+    <div class="preview-foot">이대로 데일리인포 이미지가 만들어집니다.</div>
+  </section>
+
   <section class="card" id="optionsCard">
     <div class="opt-row">
       <div class="opt-label">기준 시간</div>
@@ -338,18 +368,14 @@
     <div class="opt-row">
       <div class="opt-label">제목 날짜</div>
       <div class="date-row">
-        <input type="date" id="dateInput" aria-label="제목 날짜">
+        <input type="hidden" id="dateInput">
+        <button type="button" class="date-btn" id="datePickerBtn" aria-label="제목 날짜 선택">
+          <span id="datePickerLabel"></span>
+          <span>📅</span>
+        </button>
         <span class="date-hint">사진 위에 날짜가 있으면 자동으로 맞춰져요</span>
       </div>
     </div>
-  </section>
-
-  <section class="card" id="previewCard">
-    <div class="preview-head">
-      <h2 class="h2">데일리인포</h2>
-    </div>
-    <div class="canvas-wrap"><canvas id="previewCanvas" aria-label="비행편 특이사항 카드 미리보기"></canvas></div>
-    <div class="preview-foot">이대로 데일리인포 이미지가 만들어집니다.</div>
   </section>
 
   <section class="card" id="resultCard">
@@ -359,7 +385,6 @@
         <div class="summary" id="summaryLabel"></div>
       </div>
       <div class="head-actions">
-        <button type="button" class="btn-xs" id="sampleBtn">예시 불러오기</button>
         <button type="button" class="btn-xs" id="clearBtn">비우기</button>
       </div>
     </div>
@@ -395,6 +420,24 @@
   <div class="action-inner">
     <button type="button" class="btn btn-ghost" id="copyTextBtn">텍스트 복사</button>
     <button type="button" class="btn btn-primary" id="shareBtn">이미지 공유</button>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="calModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="제목 날짜 선택">
+    <div class="cal-head">
+      <button type="button" class="cal-nav" id="calPrevBtn" aria-label="이전 달">◀</button>
+      <div class="cal-title" id="calTitle"></div>
+      <button type="button" class="cal-nav" id="calNextBtn" aria-label="다음 달">▶</button>
+    </div>
+    <div class="cal-week">
+      <span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="cal-foot">
+      <button type="button" class="btn-sm primary-soft" id="calTodayBtn">오늘</button>
+      <button type="button" class="btn-sm" id="calCloseBtn">닫기</button>
+    </div>
   </div>
 </div>
 
@@ -844,27 +887,17 @@
     });
     row.appendChild(ta);
 
-    // 하위 줄 토글
-    var subBtn = document.createElement('button');
-    subBtn.type = 'button';
-    subBtn.className = 'tog sub' + (ln.isSub ? ' on' : '');
-    subBtn.textContent = '하위';
-    subBtn.title = '하위 메모 줄로 표시 (- 로 시작)';
-    subBtn.setAttribute('aria-pressed', ln.isSub ? 'true' : 'false');
-    subBtn.addEventListener('click', function () {
-      ln.isSub = !ln.isSub;
-      var t = normalizeText(ln.text);
-      if (ln.isSub) {
-        if (t && !/^[-–—]/.test(t)) t = '- ' + t;
-      } else {
-        t = t.replace(/^[-–—]\s*/, '');
-      }
-      ln.text = t;
-      state.sample = false;
-      renderEditor();
-      renderPreview();
-    });
-    row.appendChild(subBtn);
+    // 줄 위·아래 이동
+    row.appendChild(iconBtn('▲', '줄 위로', function () {
+      if (li <= 0) return;
+      var tmp = sec.lines[li - 1]; sec.lines[li - 1] = sec.lines[li]; sec.lines[li] = tmp;
+      state.sample = false; renderEditor(); renderPreview();
+    }, li === 0, false));
+    row.appendChild(iconBtn('▼', '줄 아래로', function () {
+      if (li >= sec.lines.length - 1) return;
+      var tmp = sec.lines[li + 1]; sec.lines[li + 1] = sec.lines[li]; sec.lines[li] = tmp;
+      state.sample = false; renderEditor(); renderPreview();
+    }, li === sec.lines.length - 1, false));
 
     // 삭제
     row.appendChild(iconBtn('✕', '줄 삭제', function () {
@@ -1211,6 +1244,7 @@
     // 사진 위에 날짜가 있으면 그 날짜로, 없으면 오늘(KST) 날짜로
     state.date = (data.headerDate && /^\d{4}-\d{2}-\d{2}$/.test(data.headerDate)) ? data.headerDate : todayKST();
     $('dateInput').value = state.date;
+    if (window.__syncDateUI) window.__syncDateUI();
 
     renderEditor();
     renderPreview();
@@ -1497,25 +1531,78 @@
       renderPreview();
     });
 
-    // ---- 날짜 ----
-    var onDate = function () {
-      state.date = $('dateInput').value || todayKST();
-      $('dateInput').value = state.date;
-      renderPreview();
-    };
-    $('dateInput').addEventListener('change', onDate);
-    $('dateInput').addEventListener('input', onDate);
-
-    // ---- 예시 / 비우기 ----
-    $('sampleBtn').addEventListener('click', function () {
-      state.sections = sampleSections();
-      state.sample = true;
-      if (!state.date) state.date = todayKST();
-      $('dateInput').value = state.date;
-      renderEditor();
-      renderPreview();
-      toast('예시를 불러왔어요');
+    // ---- 커스텀 날짜 달력 (일자 탭 시 즉시 닫힘) ----
+    var calYear = 2026, calMonth = 11; // 0-indexed
+    function syncDateUI() {
+      var v = state.date || todayKST();
+      state.date = v;
+      $('dateInput').value = v;
+      var d = parseDate(v);
+      $('datePickerLabel').textContent = d
+        ? (d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + WEEKDAYS[d.getDay()] + ')')
+        : v;
+    }
+    function renderCalendar() {
+      $('calTitle').textContent = calYear + '년 ' + (calMonth + 1) + '월';
+      var grid = $('calGrid');
+      grid.innerHTML = '';
+      var firstDow = new Date(calYear, calMonth, 1).getDay();
+      var daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+      var todayStr = todayKST();
+      for (var e = 0; e < firstDow; e++) {
+        var blank = document.createElement('button');
+        blank.type = 'button';
+        blank.className = 'cal-day empty';
+        blank.disabled = true;
+        grid.appendChild(blank);
+      }
+      for (var day = 1; day <= daysInMonth; day++) {
+        (function (dd) {
+          var iso = calYear + '-' + String(calMonth + 1).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
+          var dow = new Date(calYear, calMonth, dd).getDay();
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'cal-day'
+            + (dow === 0 ? ' sun' : (dow === 6 ? ' sat' : ''))
+            + (iso === todayStr ? ' today' : '')
+            + (iso === state.date ? ' sel' : '');
+          btn.textContent = dd;
+          btn.addEventListener('click', function () {
+            state.date = iso;
+            syncDateUI();
+            renderPreview();
+            $('calModal').hidden = true;
+          });
+          grid.appendChild(btn);
+        })(day);
+      }
+    }
+    function openCalendar() {
+      var d = parseDate(state.date || todayKST()) || new Date();
+      calYear = d.getFullYear();
+      calMonth = d.getMonth();
+      renderCalendar();
+      $('calModal').hidden = false;
+    }
+    $('datePickerBtn').addEventListener('click', openCalendar);
+    $('calPrevBtn').addEventListener('click', function () {
+      calMonth--; if (calMonth < 0) { calMonth = 11; calYear--; } renderCalendar();
     });
+    $('calNextBtn').addEventListener('click', function () {
+      calMonth++; if (calMonth > 11) { calMonth = 0; calYear++; } renderCalendar();
+    });
+    $('calTodayBtn').addEventListener('click', function () {
+      state.date = todayKST();
+      syncDateUI();
+      renderPreview();
+      $('calModal').hidden = true;
+    });
+    $('calCloseBtn').addEventListener('click', function () { $('calModal').hidden = true; });
+    $('calModal').addEventListener('click', function (e) {
+      if (e.target === $('calModal')) $('calModal').hidden = true;
+    });
+    window.__syncDateUI = syncDateUI;
+    syncDateUI();
     $('clearBtn').addEventListener('click', function () {
       state.sections = [];
       state.sample = false;
@@ -1559,6 +1646,7 @@
       if (res.headerDate) {
         state.date = res.headerDate;
         $('dateInput').value = state.date;
+        if (window.__syncDateUI) window.__syncDateUI();
       }
       renderEditor();
       renderPreview();
@@ -1626,8 +1714,8 @@
   function init() {
     state.date = todayKST();
     $('dateInput').value = state.date;
-    state.sections = sampleSections();
-    state.sample = true;
+    state.sections = [];
+    state.sample = false;
     $('newSecTitle').value = defaultSectionTitle($('newSecType').value);
     bindEvents();
     renderEditor();

@@ -1719,8 +1719,8 @@
   function init() {
     state.date = todayKST();
     $('dateInput').value = state.date;
-    state.sections = [];
-    state.sample = false;
+    state.sections = sampleSections();
+    state.sample = true;
     $('newSecTitle').value = defaultSectionTitle($('newSecType').value);
     bindEvents();
     renderEditor();

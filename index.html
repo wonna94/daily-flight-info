@@ -781,7 +781,7 @@
         var curX = PAD_X + r.indent;
         var segs = r.segs && r.segs.length ? r.segs : [{ text: r.text, isRed: false }];
         segs.forEach(function (sg) {
-          ctx.fillStyle = (sg.isRed && !r.isGray) ? COLORS.red : baseColor;
+          ctx.fillStyle = sg.isRed ? COLORS.red : baseColor;
           ctx.fillText(sg.text, curX, r.top + m.asc);
           curX += ctx.measureText(sg.text).width;
         });

@@ -226,8 +226,13 @@
   .line-text {
     flex: 1; min-width: 0; border: 1px solid transparent; background: transparent; border-radius: 8px;
     padding: 5px 6px; font-size: 13.5px; line-height: 1.4; font-weight: 500; color: var(--text);
-    resize: none; overflow: hidden; outline: none; min-height: 30px; display: block;
+    outline: none; min-height: 30px; display: block;
+    white-space: pre-wrap; word-break: break-word; cursor: text;
+    -webkit-user-select: text; user-select: text;
   }
+  .line-text.is-gray { color: #9CA3AF; }
+  .line-text .hl-red { color: #DC2626 !important; font-weight: 700; }
+  .line-text:empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; }
   .line-text:focus { background: #F8FAFD; border-color: #BFDBFE; }
 
   .sec-foot { display: flex; align-items: center; gap: 6px; margin-left: 2px; }
@@ -806,7 +811,97 @@
     $('sampleNotice').hidden = !state.sample;
   }
 
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function rawToEditableHtml(raw) {
+    var segs = parseRedSegments(raw);
+    return segs.map(function (sg) {
+      var esc = escapeHtml(sg.text);
+      return sg.isRed ? '<span class="hl-red">' + esc + '</span>' : esc;
+    }).join('');
+  }
+
+  function editableToRaw(el) {
+    var parts = [];
+    function walk(node, inRed) {
+      if (node.nodeType === 3) {
+        var t = node.nodeValue || '';
+        if (t) parts.push({ text: t, isRed: inRed });
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      if (node.tagName === 'BR') return;
+      var nextRed = inRed || (node.classList && node.classList.contains('hl-red'));
+      for (var i = 0; i < node.childNodes.length; i++) walk(node.childNodes[i], nextRed);
+    }
+    walk(el, false);
+    // 병합 후 [[r]]...[[/r]] 직렬화
+    var out = '', curRed = false;
+    parts.forEach(function (p) {
+      if (p.isRed && !curRed) { out += '[[r]]'; curRed = true; }
+      else if (!p.isRed && curRed) { out += '[[/r]]'; curRed = false; }
+      out += p.text;
+    });
+    if (curRed) out += '[[/r]]';
+    return out;
+  }
+
+  function getPlainOffsets(root, range) {
+    var start = -1, end = -1, pos = 0;
+    function walk(node) {
+      if (node.nodeType === 3) {
+        var len = (node.nodeValue || '').length;
+        if (node === range.startContainer) start = pos + range.startOffset;
+        if (node === range.endContainer) end = pos + range.endOffset;
+        pos += len;
+        return;
+      }
+      if (node.nodeType !== 1 || node.tagName === 'BR') return;
+      if (node === range.startContainer && range.startOffset === 0 && start < 0) start = pos;
+      for (var i = 0; i < node.childNodes.length; i++) {
+        if (node === range.startContainer && i === range.startOffset) start = pos;
+        if (node === range.endContainer && i === range.endOffset) end = pos;
+        walk(node.childNodes[i]);
+      }
+      if (node === range.startContainer && range.startOffset === node.childNodes.length) start = pos;
+      if (node === range.endContainer && range.endOffset === node.childNodes.length) end = pos;
+    }
+    walk(root);
+    if (start < 0 || end < 0 || end <= start) return null;
+    return { start: start, end: end };
+  }
+
+  function toggleRedRangeOnRaw(raw, start, end) {
+    var segs = parseRedSegments(raw);
+    var chars = [], flags = [];
+    segs.forEach(function (sg) {
+      for (var i = 0; i < sg.text.length; i++) {
+        chars.push(sg.text[i]);
+        flags.push(sg.isRed);
+      }
+    });
+    var s = Math.max(0, Math.min(start, chars.length));
+    var e = Math.max(s, Math.min(end, chars.length));
+    if (e <= s) return { raw: raw, turnedRed: false };
+    var allRed = true;
+    for (var k = s; k < e; k++) { if (!flags[k]) { allRed = false; break; } }
+    var target = !allRed;
+    for (var j = s; j < e; j++) flags[j] = target;
+    var out = '', curRed = false;
+    for (var idx = 0; idx < chars.length; idx++) {
+      if (flags[idx] && !curRed) { out += '[[r]]'; curRed = true; }
+      else if (!flags[idx] && curRed) { out += '[[/r]]'; curRed = false; }
+      out += chars[idx];
+    }
+    if (curRed) out += '[[/r]]';
+    return { raw: out, turnedRed: target };
+  }
+
   function autoGrow(ta) {
+    if (!ta || ta.tagName !== 'TEXTAREA') return;
     ta.style.height = 'auto';
     ta.style.height = Math.max(34, ta.scrollHeight) + 'px';
   }
@@ -857,24 +952,31 @@
     });
     row.appendChild(grayBtn);
 
-    // 줄 내용
-    var ta = document.createElement('textarea');
-    ta.className = 'line-text';
-    ta.rows = 1;
-    ta.value = ln.text;
-    ta.placeholder = '비행편 줄 또는 "- 메모"';
+    // 줄 내용 (실제 회색/검정/빨강이 그대로 보이는 리치 편집창)
+    var ta = document.createElement('div');
+    ta.className = 'line-text' + (ln.isGray ? ' is-gray' : '');
+    ta.contentEditable = 'true';
+    ta.spellcheck = false;
+    ta.setAttribute('role', 'textbox');
     ta.setAttribute('aria-label', '줄 내용');
+    ta.setAttribute('data-placeholder', '비행편 줄 또는 "- 메모"');
+    ta.innerHTML = rawToEditableHtml(ln.text);
+    ta._ln = ln;
     ta.addEventListener('input', function () {
-      ln.text = ta.value;
-      autoGrow(ta);
+      ln.text = editableToRaw(ta);
       renderPreview();
     });
+    ta.addEventListener('paste', function (e) {
+      e.preventDefault();
+      var txt = (e.clipboardData || window.clipboardData).getData('text/plain') || '';
+      document.execCommand('insertText', false, txt.replace(/\r?\n/g, ' '));
+    });
     ta.addEventListener('blur', function () {
-      var n = normalizeText(ta.value);
-      if (n !== ta.value) {
-        ta.value = n;
+      var raw = editableToRaw(ta);
+      var n = normalizeText(raw);
+      if (n !== raw) {
+        ta.innerHTML = rawToEditableHtml(n);
         ln.text = n;
-        autoGrow(ta);
         renderPreview();
       } else {
         ln.text = n;
@@ -882,15 +984,6 @@
     });
     ta.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); ta.blur(); }
-    });
-    ['select', 'keyup', 'mouseup', 'touchend', 'input'].forEach(function (ev) {
-      ta.addEventListener(ev, function () {
-        if (ta.selectionEnd > ta.selectionStart) {
-          ta._lastSel = { start: ta.selectionStart, end: ta.selectionEnd };
-          var c = ta.closest('.sec-card');
-          if (c) c._lastActiveTa = ta;
-        }
-      });
     });
     ta.addEventListener('focus', function () {
       var c = ta.closest('.sec-card');
@@ -996,11 +1089,17 @@
     redBtn.textContent = '빨강';
     redBtn.title = '드래그한 글자를 빨간색으로 표시하거나 해제';
     function snapshotActiveSelection() {
-      var ae = document.activeElement;
-      if (ae && ae.classList && ae.classList.contains('line-text') && card.contains(ae)) {
-        card._lastActiveTa = ae;
-        if (typeof ae.selectionStart === 'number' && typeof ae.selectionEnd === 'number' && ae.selectionEnd > ae.selectionStart) {
-          ae._lastSel = { start: ae.selectionStart, end: ae.selectionEnd };
+      var sel = window.getSelection ? window.getSelection() : null;
+      if (!sel || !sel.rangeCount || sel.isCollapsed) return;
+      var rng = sel.getRangeAt(0);
+      var node = rng.startContainer.nodeType === 1 ? rng.startContainer : rng.startContainer.parentNode;
+      var ed = node && node.closest ? node.closest('.line-text') : null;
+      if (ed && card.contains(ed)) {
+        var offs = getPlainOffsets(ed, rng);
+        if (offs) {
+          card._lastActiveTa = ed;
+          ed._lastSel = offs;
+          window.__lastRedTarget = { ta: ed, start: offs.start, end: offs.end };
         }
       }
     }
@@ -1012,50 +1111,33 @@
       lastRedApply = now;
       snapshotActiveSelection();
       var ta = card._lastActiveTa;
-      if (!ta || !card.contains(ta)) {
-        // 전역 마지막 선택도 확인
-        if (window.__lastRedTarget && card.contains(window.__lastRedTarget.ta)) {
-          ta = window.__lastRedTarget.ta;
-        }
+      if ((!ta || !card.contains(ta)) && window.__lastRedTarget && card.contains(window.__lastRedTarget.ta)) {
+        ta = window.__lastRedTarget.ta;
       }
       if (!ta || !card.contains(ta)) {
         toast('빨간색으로 바꿀 글자를 먼저 드래그해 주세요');
         return;
       }
-      var s = ta.selectionStart, en = ta.selectionEnd;
-      if (!(typeof s === 'number' && typeof en === 'number' && en > s) && ta._lastSel) {
-        s = ta._lastSel.start;
-        en = ta._lastSel.end;
+      var offs = ta._lastSel;
+      if (!offs && window.__lastRedTarget && window.__lastRedTarget.ta === ta) {
+        offs = { start: window.__lastRedTarget.start, end: window.__lastRedTarget.end };
       }
-      if (!(en > s) && window.__lastRedTarget && window.__lastRedTarget.ta === ta) {
-        s = window.__lastRedTarget.start;
-        en = window.__lastRedTarget.end;
-      }
-      if (!(en > s)) {
+      if (!offs || offs.end <= offs.start) {
         toast('빨간색으로 바꿀 글자를 먼저 드래그해 주세요');
         return;
       }
-      var v = ta.value;
-      var before = v.slice(0, s);
-      var mid = v.slice(s, en);
-      var after = v.slice(en);
-      var newVal, msg;
-      if (before.endsWith('[[r]]') && after.startsWith('[[/r]]')) {
-        newVal = before.slice(0, -5) + mid + after.slice(6);
-        msg = '빨간색을 해제했어요';
-      } else if (/^\[\[r\]\][\s\S]*\[\[\/r\]\]$/.test(mid)) {
-        newVal = before + stripRedTags(mid) + after;
-        msg = '빨간색을 해제했어요';
-      } else {
-        newVal = before + '[[r]]' + stripRedTags(mid) + '[[/r]]' + after;
-        msg = '빨간색 표시를 적용했어요';
-      }
-      ta.value = newVal;
+      var curRaw = editableToRaw(ta);
+      var res = toggleRedRangeOnRaw(curRaw, offs.start, offs.end);
+      ta.innerHTML = rawToEditableHtml(res.raw);
+      if (ta._ln) ta._ln.text = res.raw;
       ta._lastSel = null;
       window.__lastRedTarget = null;
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      if (window.getSelection) {
+        try { window.getSelection().removeAllRanges(); } catch (_) {}
+      }
       state.sample = false;
-      toast(msg);
+      renderPreview();
+      toast(res.turnedRed ? '빨간색으로 바꿨어요' : '빨간색을 해제했어요');
     }
     redBtn.addEventListener('pointerdown', applyRedToSelection);
     redBtn.addEventListener('touchstart', applyRedToSelection, { passive: false });
@@ -1518,17 +1600,20 @@
   }
 
   function bindEvents() {
-    // iOS Safari 글자 드래그(선택 영역) 실시간 저장
+    // iOS Safari 글자 드래그(선택 영역) 실시간 저장 (contenteditable 지원)
     document.addEventListener('selectionchange', function () {
-      var el = document.activeElement;
-      if (!el || !el.classList || !el.classList.contains('line-text')) return;
-      var s = el.selectionStart, en = el.selectionEnd;
-      if (typeof s === 'number' && typeof en === 'number' && en > s) {
-        el._lastSel = { start: s, end: en };
-        var c = el.closest('.sec-card');
-        if (c) c._lastActiveTa = el;
-        window.__lastRedTarget = { ta: el, start: s, end: en };
-      }
+      var sel = window.getSelection ? window.getSelection() : null;
+      if (!sel || !sel.rangeCount || sel.isCollapsed) return;
+      var rng = sel.getRangeAt(0);
+      var node = rng.startContainer.nodeType === 1 ? rng.startContainer : rng.startContainer.parentNode;
+      var el = node && node.closest ? node.closest('.line-text') : null;
+      if (!el) return;
+      var offs = getPlainOffsets(el, rng);
+      if (!offs) return;
+      el._lastSel = offs;
+      var c = el.closest('.sec-card');
+      if (c) c._lastActiveTa = el;
+      window.__lastRedTarget = { ta: el, start: offs.start, end: offs.end };
     });
 
     // ---- 업로드 ----

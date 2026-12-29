@@ -230,8 +230,13 @@
     white-space: pre-wrap; word-break: break-word; cursor: text;
     -webkit-user-select: text; user-select: text;
   }
+  .btn-xs.tb-gray { background: #EEF0F3; border-color: #D1D5DB; color: #6B7280; }
+  .btn-xs.tb-red { background: #FEF2F2; border-color: #FECACA; color: #DC2626; }
+  .btn-xs.tb-black { background: #FFFFFF; border-color: #CBD5E1; color: #141418; }
   .line-text.is-gray { color: #9CA3AF; }
   .line-text .hl-red { color: #DC2626 !important; font-weight: 700; }
+  .line-text .hl-gray { color: #9CA3AF !important; }
+  .line-text .hl-black { color: #141418 !important; font-weight: 600; }
   .line-text:empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; }
   .line-text:focus { background: #F8FAFD; border-color: #BFDBFE; }
 
@@ -371,7 +376,7 @@
   <section class="card" id="optionsCard">
     <div class="opt-grid">
       <div class="opt-row">
-        <div class="opt-label">제목 날짜</div>
+        <h2 class="h2">제목 날짜</h2>
         <div class="date-row">
           <input type="hidden" id="dateInput">
           <button type="button" class="date-btn" id="datePickerBtn" aria-label="제목 날짜 선택">
@@ -382,7 +387,7 @@
         </div>
       </div>
       <div class="opt-row">
-        <div class="opt-label">기준 시간</div>
+        <h2 class="h2">기준 시간</h2>
         <div class="pills" id="shiftPills">
           <button type="button" class="pill on" data-shift="">없음</button>
           <button type="button" class="pill" data-shift="06:30">06:30</button>
@@ -401,6 +406,9 @@
         <div class="summary" id="summaryLabel"></div>
       </div>
       <div class="head-actions">
+        <button type="button" class="btn-xs tb-gray" id="tbGrayBtn" title="선택한 글자(또는 줄)를 회색으로">회색</button>
+        <button type="button" class="btn-xs tb-red" id="tbRedBtn" title="선택한 글자(또는 줄)를 빨간색으로">빨강</button>
+        <button type="button" class="btn-xs tb-black" id="tbBlackBtn" title="선택한 글자(또는 줄)를 검정색으로">검정</button>
         <button type="button" class="btn-xs" id="clearBtn">비우기</button>
       </div>
     </div>
@@ -499,19 +507,23 @@
   };
 
   function stripRedTags(text) {
-    return String(text == null ? '' : text).replace(/\[\[\/?r\]\]/g, '');
+    return String(text == null ? '' : text).replace(/\[\[\/?[rgk]\]\]/g, '');
   }
 
   function parseRedSegments(text) {
     var src = String(text == null ? '' : text);
-    var re = /(\[\[r\]\]|\[\[\/r\]\])/g;
-    var segs = [], curRed = false, last = 0, m;
+    var re = /(\[\[[rgk]\]\]|\[\[\/[rgk]\]\])/g;
+    var segs = [], curColor = '', last = 0, m;
     while ((m = re.exec(src)) !== null) {
-      if (m.index > last) segs.push({ text: src.slice(last, m.index), isRed: curRed });
-      curRed = (m[0] === '[[r]]');
+      if (m.index > last) segs.push({ text: src.slice(last, m.index), color: curColor, isRed: curColor === 'r' });
+      var tok = m[0];
+      if (tok === '[[r]]') curColor = 'r';
+      else if (tok === '[[g]]') curColor = 'g';
+      else if (tok === '[[k]]') curColor = 'k';
+      else curColor = '';
       last = re.lastIndex;
     }
-    if (last < src.length) segs.push({ text: src.slice(last), isRed: curRed });
+    if (last < src.length) segs.push({ text: src.slice(last), color: curColor, isRed: curColor === 'r' });
     return segs;
   }
 
@@ -520,9 +532,9 @@
     var plain = stripRedTags(rawText);
     var pieces = wrapText(ctx, plain, maxW);
     if (!pieces.length) return [];
-    var flags = [];
+    var colors = [];
     segs.forEach(function (sg) {
-      for (var i = 0; i < sg.text.length; i++) flags.push(sg.isRed);
+      for (var i = 0; i < sg.text.length; i++) colors.push(sg.color || '');
     });
     var pos = 0;
     return pieces.map(function (lineStr) {
@@ -530,9 +542,9 @@
       if (idx < 0) idx = pos;
       var lineSegs = [];
       for (var k = 0; k < lineStr.length; k++) {
-        var isR = !!flags[idx + k];
-        if (!lineSegs.length || lineSegs[lineSegs.length - 1].isRed !== isR) {
-          lineSegs.push({ text: lineStr[k], isRed: isR });
+        var col = colors[idx + k] || '';
+        if (!lineSegs.length || lineSegs[lineSegs.length - 1].color !== col) {
+          lineSegs.push({ text: lineStr[k], color: col, isRed: col === 'r' });
         } else {
           lineSegs[lineSegs.length - 1].text += lineStr[k];
         }
@@ -786,7 +798,10 @@
         var curX = PAD_X + r.indent;
         var segs = r.segs && r.segs.length ? r.segs : [{ text: r.text, isRed: false }];
         segs.forEach(function (sg) {
-          ctx.fillStyle = sg.isRed ? COLORS.red : baseColor;
+          if (sg.color === 'r') ctx.fillStyle = COLORS.red;
+          else if (sg.color === 'g') ctx.fillStyle = r.isSub ? COLORS.graySub : COLORS.gray;
+          else if (sg.color === 'k') ctx.fillStyle = r.isSub ? COLORS.darkSub : COLORS.black;
+          else ctx.fillStyle = baseColor;
           ctx.fillText(sg.text, curX, r.top + m.asc);
           curX += ctx.measureText(sg.text).width;
         });
@@ -820,32 +835,41 @@
     var segs = parseRedSegments(raw);
     return segs.map(function (sg) {
       var esc = escapeHtml(sg.text);
-      return sg.isRed ? '<span class="hl-red">' + esc + '</span>' : esc;
+      if (sg.color === 'r') return '<span class="hl-red">' + esc + '</span>';
+      if (sg.color === 'g') return '<span class="hl-gray">' + esc + '</span>';
+      if (sg.color === 'k') return '<span class="hl-black">' + esc + '</span>';
+      return esc;
     }).join('');
   }
 
   function editableToRaw(el) {
     var parts = [];
-    function walk(node, inRed) {
+    function walk(node, curColor) {
       if (node.nodeType === 3) {
         var t = node.nodeValue || '';
-        if (t) parts.push({ text: t, isRed: inRed });
+        if (t) parts.push({ text: t, color: curColor });
         return;
       }
-      if (node.nodeType !== 1) return;
-      if (node.tagName === 'BR') return;
-      var nextRed = inRed || (node.classList && node.classList.contains('hl-red'));
-      for (var i = 0; i < node.childNodes.length; i++) walk(node.childNodes[i], nextRed);
+      if (node.nodeType !== 1 || node.tagName === 'BR') return;
+      var nextColor = curColor;
+      if (node.classList) {
+        if (node.classList.contains('hl-red')) nextColor = 'r';
+        else if (node.classList.contains('hl-gray')) nextColor = 'g';
+        else if (node.classList.contains('hl-black')) nextColor = 'k';
+      }
+      for (var i = 0; i < node.childNodes.length; i++) walk(node.childNodes[i], nextColor);
     }
-    walk(el, false);
-    // 병합 후 [[r]]...[[/r]] 직렬화
-    var out = '', curRed = false;
+    walk(el, '');
+    var out = '', open = '';
     parts.forEach(function (p) {
-      if (p.isRed && !curRed) { out += '[[r]]'; curRed = true; }
-      else if (!p.isRed && curRed) { out += '[[/r]]'; curRed = false; }
+      if (p.color !== open) {
+        if (open) out += '[[/' + open + ']]';
+        if (p.color) out += '[[' + p.color + ']]';
+        open = p.color;
+      }
       out += p.text;
     });
-    if (curRed) out += '[[/r]]';
+    if (open) out += '[[/' + open + ']]';
     return out;
   }
 
@@ -874,30 +898,31 @@
     return { start: start, end: end };
   }
 
-  function toggleRedRangeOnRaw(raw, start, end) {
+  function setColorRangeOnRaw(raw, start, end, colorCode) {
     var segs = parseRedSegments(raw);
-    var chars = [], flags = [];
+    var chars = [], colors = [];
     segs.forEach(function (sg) {
       for (var i = 0; i < sg.text.length; i++) {
         chars.push(sg.text[i]);
-        flags.push(sg.isRed);
+        colors.push(sg.color || '');
       }
     });
     var s = Math.max(0, Math.min(start, chars.length));
     var e = Math.max(s, Math.min(end, chars.length));
-    if (e <= s) return { raw: raw, turnedRed: false };
-    var allRed = true;
-    for (var k = s; k < e; k++) { if (!flags[k]) { allRed = false; break; } }
-    var target = !allRed;
-    for (var j = s; j < e; j++) flags[j] = target;
-    var out = '', curRed = false;
+    if (e <= s) return raw;
+    for (var j = s; j < e; j++) colors[j] = colorCode;
+    var out = '', open = '';
     for (var idx = 0; idx < chars.length; idx++) {
-      if (flags[idx] && !curRed) { out += '[[r]]'; curRed = true; }
-      else if (!flags[idx] && curRed) { out += '[[/r]]'; curRed = false; }
+      var c = colors[idx];
+      if (c !== open) {
+        if (open) out += '[[/' + open + ']]';
+        if (c) out += '[[' + c + ']]';
+        open = c;
+      }
       out += chars[idx];
     }
-    if (curRed) out += '[[/r]]';
-    return { raw: out, turnedRed: target };
+    if (open) out += '[[/' + open + ']]';
+    return out;
   }
 
   function autoGrow(ta) {
@@ -988,6 +1013,7 @@
     ta.addEventListener('focus', function () {
       var c = ta.closest('.sec-card');
       if (c) c._lastActiveTa = ta;
+      window.__lastFocusedLine = ta;
     });
     row.appendChild(ta);
 
@@ -1082,69 +1108,6 @@
       }
     });
     foot.appendChild(addBtn);
-
-    var redBtn = document.createElement('button');
-    redBtn.type = 'button';
-    redBtn.className = 'red-btn';
-    redBtn.textContent = '빨강';
-    redBtn.title = '드래그한 글자를 빨간색으로 표시하거나 해제';
-    function snapshotActiveSelection() {
-      var sel = window.getSelection ? window.getSelection() : null;
-      if (!sel || !sel.rangeCount || sel.isCollapsed) return;
-      var rng = sel.getRangeAt(0);
-      var node = rng.startContainer.nodeType === 1 ? rng.startContainer : rng.startContainer.parentNode;
-      var ed = node && node.closest ? node.closest('.line-text') : null;
-      if (ed && card.contains(ed)) {
-        var offs = getPlainOffsets(ed, rng);
-        if (offs) {
-          card._lastActiveTa = ed;
-          ed._lastSel = offs;
-          window.__lastRedTarget = { ta: ed, start: offs.start, end: offs.end };
-        }
-      }
-    }
-    var lastRedApply = 0;
-    function applyRedToSelection(e) {
-      if (e) e.preventDefault();
-      var now = Date.now();
-      if (now - lastRedApply < 300) return;
-      lastRedApply = now;
-      snapshotActiveSelection();
-      var ta = card._lastActiveTa;
-      if ((!ta || !card.contains(ta)) && window.__lastRedTarget && card.contains(window.__lastRedTarget.ta)) {
-        ta = window.__lastRedTarget.ta;
-      }
-      if (!ta || !card.contains(ta)) {
-        toast('빨간색으로 바꿀 글자를 먼저 드래그해 주세요');
-        return;
-      }
-      var offs = ta._lastSel;
-      if (!offs && window.__lastRedTarget && window.__lastRedTarget.ta === ta) {
-        offs = { start: window.__lastRedTarget.start, end: window.__lastRedTarget.end };
-      }
-      if (!offs || offs.end <= offs.start) {
-        toast('빨간색으로 바꿀 글자를 먼저 드래그해 주세요');
-        return;
-      }
-      var curRaw = editableToRaw(ta);
-      var res = toggleRedRangeOnRaw(curRaw, offs.start, offs.end);
-      ta.innerHTML = rawToEditableHtml(res.raw);
-      if (ta._ln) ta._ln.text = res.raw;
-      ta._lastSel = null;
-      window.__lastRedTarget = null;
-      if (window.getSelection) {
-        try { window.getSelection().removeAllRanges(); } catch (_) {}
-      }
-      state.sample = false;
-      renderPreview();
-      toast(res.turnedRed ? '빨간색으로 바꿨어요' : '빨간색을 해제했어요');
-    }
-    redBtn.addEventListener('pointerdown', applyRedToSelection);
-    redBtn.addEventListener('touchstart', applyRedToSelection, { passive: false });
-    redBtn.addEventListener('mousedown', applyRedToSelection);
-    redBtn.addEventListener('click', applyRedToSelection);
-    foot.appendChild(redBtn);
-
     card.appendChild(foot);
 
     return card;
@@ -1614,6 +1577,73 @@
       var c = el.closest('.sec-card');
       if (c) c._lastActiveTa = el;
       window.__lastRedTarget = { ta: el, start: offs.start, end: offs.end };
+      window.__lastFocusedLine = el;
+    });
+
+    // 결과 편집 상단 툴바: 회색 / 빨강 / 검정
+    var lastTbApply = 0;
+    function applyToolbarColor(code, label, e) {
+      if (e) e.preventDefault();
+      var now = Date.now();
+      if (now - lastTbApply < 280) return;
+      lastTbApply = now;
+
+      // 현재 선택 먼저 캡처
+      var sel = window.getSelection ? window.getSelection() : null;
+      if (sel && sel.rangeCount && !sel.isCollapsed) {
+        var rng = sel.getRangeAt(0);
+        var nd = rng.startContainer.nodeType === 1 ? rng.startContainer : rng.startContainer.parentNode;
+        var edNow = nd && nd.closest ? nd.closest('.line-text') : null;
+        if (edNow) {
+          var offsNow = getPlainOffsets(edNow, rng);
+          if (offsNow) {
+            edNow._lastSel = offsNow;
+            window.__lastRedTarget = { ta: edNow, start: offsNow.start, end: offsNow.end };
+            window.__lastFocusedLine = edNow;
+          }
+        }
+      }
+
+      var target = window.__lastRedTarget;
+      if (target && target.ta && document.body.contains(target.ta) && target.end > target.start) {
+        var ta = target.ta;
+        var nextRaw = setColorRangeOnRaw(editableToRaw(ta), target.start, target.end, code);
+        ta.innerHTML = rawToEditableHtml(nextRaw);
+        if (ta._ln) ta._ln.text = nextRaw;
+        ta._lastSel = null;
+        window.__lastRedTarget = null;
+        if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (_) {} }
+        state.sample = false;
+        renderPreview();
+        toast('선택한 글자를 ' + label + '으로 바꿨어요');
+        return;
+      }
+
+      // 드래그된 글자가 없으면 마지막으로 누른 줄 전체에 적용
+      var lineEl = window.__lastFocusedLine;
+      if (lineEl && document.body.contains(lineEl) && lineEl._ln) {
+        var plain = stripRedTags(editableToRaw(lineEl));
+        lineEl._ln.text = plain;
+        if (code === 'g') lineEl._ln.isGray = true;
+        else if (code === 'k') lineEl._ln.isGray = false;
+        else if (code === 'r') lineEl._ln.text = '[[r]]' + plain + '[[/r]]';
+        state.sample = false;
+        renderEditor();
+        renderPreview();
+        toast('줄 전체를 ' + label + '으로 바꿨어요');
+        return;
+      }
+
+      toast('먼저 글자를 드래그하거나 줄을 눌러 주세요');
+    }
+    [['tbGrayBtn', 'g', '회색'], ['tbRedBtn', 'r', '빨간색'], ['tbBlackBtn', 'k', '검정색']].forEach(function (cfg) {
+      var btn = $(cfg[0]);
+      if (!btn) return;
+      var fn = function (ev) { applyToolbarColor(cfg[1], cfg[2], ev); };
+      btn.addEventListener('pointerdown', fn);
+      btn.addEventListener('touchstart', fn, { passive: false });
+      btn.addEventListener('mousedown', fn);
+      btn.addEventListener('click', fn);
     });
 
     // ---- 업로드 ----

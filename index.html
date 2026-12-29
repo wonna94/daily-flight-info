@@ -1533,6 +1533,11 @@
 
     // ---- 커스텀 날짜 달력 (일자 탭 시 즉시 닫힘) ----
     var calYear = 2026, calMonth = 11; // 0-indexed
+    function parseDate(iso) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+      if (!m) return null;
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    }
     function syncDateUI() {
       var v = state.date || todayKST();
       state.date = v;

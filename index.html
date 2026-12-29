@@ -618,7 +618,8 @@
       });
       laid.push({ sec: sec, badgeTop: badgeTop, bw: bw, rows: rows });
     });
-    var H = laid.length ? Math.max(Math.ceil(y + PAD_Y - 4), PAD_Y + 80 + 20) : (PAD_Y + 80 + 70);
+    var MIN_H = 546; // 2배 출력 시 최소 1092px (카톡 미리보기 가독성 유지)
+    var H = laid.length ? Math.max(Math.ceil(y + PAD_Y - 4), MIN_H) : MIN_H;
 
     // ----- 2차 패스: 그리기 -----
     var canvas = $('previewCanvas');

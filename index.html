@@ -857,12 +857,11 @@
   }
 
   function convertNoteJamo(text) {
-    var s = String(text || '');
+    var s = String(text || '').replace(/[a-z]/g, function (c) { return c.toUpperCase(); });
     s = s.replace(/[ㅏ-ㅣ]/g, function (ch) { return JAMO_TO_ENG[ch] || ch; });
     s = s.replace(/[ㄱ-ㅎ]{2,}/g, function (seq) { return Array.from(seq).map(function (c) { return JAMO_TO_ENG[c] || c; }).join(''); });
     s = s.replace(/([ㄱ-ㅎ])([0-9])/g, function (_, c, d) { return (JAMO_TO_ENG[c] || c) + d; });
     s = s.replace(/(^|[\sA-Z0-9\n/,(])([가-힣])([0-9]+)/g, function (_, pre, syl, num) { return pre + hangulSyllableToEng(syl) + num; });
-    s = s.replace(/(^|[\s,/(\n])([a-z]{1,4}\d{0,4}[a-z]?)(?=$|[\s,/)\n])/g, function (_, pre, tok) { return pre + tok.toUpperCase(); });
     return s;
   }
 

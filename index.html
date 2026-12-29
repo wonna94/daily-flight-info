@@ -1054,6 +1054,70 @@
     }).filter(Boolean);
   }
 
+  function extractSchedMinutes(plainLine) {
+    var m = /(?:^|\s)(\d{1,2}):(\d{2})(?=$|\s|→|->|-|~|,)/.exec(String(plainLine || ''));
+    if (!m) return Infinity;
+    var hh = Number(m[1]), mm = Number(m[2]);
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return Infinity;
+    return hh * 60 + mm;
+  }
+
+  function sortRawBySchedTime(raw) {
+    var src = String(raw || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    if (!src.trim()) return raw;
+    // 태그 유지하며 줄 단위 분할
+    var segs = parseRedSegments(src);
+    var lines = [{ text: '' }];
+    segs.forEach(function (sg) {
+      var parts = sg.text.split('\n');
+      for (var i = 0; i < parts.length; i++) {
+        if (i > 0) lines.push({ text: '' });
+        if (!parts[i]) continue;
+        lines[lines.length - 1].text += sg.color ? ('[[' + sg.color + ']]' + parts[i] + '[[/' + sg.color + ']]') : parts[i];
+      }
+    });
+    // 빈 줄 제외하고 메인 줄 + 하위('- ...') 메모 줄 묶음 생성
+    var blocks = [];
+    lines.forEach(function (ln, idx) {
+      var t = ln.text.trim();
+      if (!t) return;
+      var plain = stripRedTags(t).trim();
+      if (!plain) return;
+      var isSub = /^[-–—]/.test(plain);
+      if (isSub && blocks.length) {
+        blocks[blocks.length - 1].lines.push(t);
+      } else {
+        blocks.push({ lines: [t], min: extractSchedMinutes(plain), idx: idx });
+      }
+    });
+    blocks.sort(function (a, b) {
+      if (a.min !== b.min) return a.min - b.min;
+      return a.idx - b.idx;
+    });
+    return blocks.map(function (b) { return b.lines.join('\n'); }).join('\n');
+  }
+
+  function sortLinesBySchedTime(lines) {
+    if (!Array.isArray(lines) || lines.length < 2) return lines;
+    var blocks = [];
+    lines.forEach(function (l, idx) {
+      var plain = stripRedTags(String((l && l.text) || '')).trim();
+      var isSub = !!(l && l.isSub) || /^[-–—]/.test(plain);
+      if (isSub && blocks.length) {
+        blocks[blocks.length - 1].items.push(l);
+      } else {
+        blocks.push({ items: [l], min: extractSchedMinutes(plain), idx: idx });
+      }
+    });
+    blocks.sort(function (a, b) {
+      if (a.min !== b.min) return a.min - b.min;
+      return a.idx - b.idx;
+    });
+    var out = [];
+    blocks.forEach(function (b) { b.items.forEach(function (it) { out.push(it); }); });
+    return out;
+  }
+
   function getPlainOffsets(root, range) {
     var start = -1, end = -1, pos = 0;
     function walk(node) {
@@ -1365,9 +1429,10 @@
     body.addEventListener('blur', function () {
       var curRaw = editableToRaw(body);
       var conv = convertRawPreserveTags(curRaw);
-      if (conv !== curRaw) {
-        body.innerHTML = rawToEditableHtml(conv);
-        sec.lines = rawToLines(conv);
+      var sorted = sortRawBySchedTime(conv);
+      if (sorted !== curRaw) {
+        body.innerHTML = rawToEditableHtml(sorted);
+        sec.lines = rawToLines(sorted);
         renderPreview();
       }
     });
@@ -1435,7 +1500,8 @@
         var lineStr = parts.join(' ');
 
         var curRaw = editableToRaw(body);
-        var nextRaw = curRaw ? (curRaw + '\n' + lineStr) : lineStr;
+        var joinedRaw = curRaw ? (curRaw + '\n' + lineStr) : lineStr;
+        var nextRaw = sortRawBySchedTime(joinedRaw);
         body.innerHTML = rawToEditableHtml(nextRaw);
         sec.lines = rawToLines(nextRaw);
         state.sample = false;
@@ -1680,6 +1746,7 @@
       throw new Error('사진에서 비행편 특이사항을 찾지 못했어요. 사진이 선명한지 확인하거나 직접 편집해 주세요.');
     }
 
+    sections.forEach(function (s) { s.lines = sortLinesBySchedTime(s.lines); });
     state.sections = sections;
     state.sample = false;
     // 사진 위에 날짜가 있으면 그 날짜로, 없으면 오늘(KST) 날짜로

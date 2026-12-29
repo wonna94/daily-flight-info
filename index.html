@@ -831,6 +831,49 @@
     $('sampleNotice').hidden = !state.sample;
   }
 
+  // 한영 자모 자동변환 (전동차·버스·서비스 신청 폼과 동일)
+  var JAMO_TO_ENG = {
+    'ㄱ': 'R', 'ㄲ': 'R', 'ㄳ': 'RT', 'ㄴ': 'S', 'ㄵ': 'SW', 'ㄶ': 'SG',
+    'ㄷ': 'E', 'ㄸ': 'E', 'ㄹ': 'F', 'ㄺ': 'FR', 'ㄻ': 'FA', 'ㄼ': 'FQ',
+    'ㄽ': 'FT', 'ㄾ': 'FX', 'ㄿ': 'FV', 'ㅀ': 'FG', 'ㅁ': 'A', 'ㅂ': 'Q',
+    'ㅃ': 'Q', 'ㅄ': 'QT', 'ㅅ': 'T', 'ㅆ': 'T', 'ㅇ': 'D', 'ㅈ': 'W',
+    'ㅉ': 'W', 'ㅊ': 'C', 'ㅋ': 'Z', 'ㅌ': 'X', 'ㅍ': 'V', 'ㅎ': 'G',
+    'ㅏ': 'K', 'ㅐ': 'O', 'ㅑ': 'I', 'ㅒ': 'O', 'ㅓ': 'J', 'ㅔ': 'P',
+    'ㅕ': 'U', 'ㅖ': 'P', 'ㅗ': 'H', 'ㅘ': 'HK', 'ㅙ': 'HO', 'ㅚ': 'HL',
+    'ㅛ': 'Y', 'ㅜ': 'N', 'ㅝ': 'NJ', 'ㅞ': 'NP', 'ㅟ': 'NL', 'ㅠ': 'B',
+    'ㅡ': 'M', 'ㅢ': 'ML', 'ㅣ': 'L'
+  };
+  var CHOSEONG_L = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+  var JUNGSEONG_L = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
+  var JONGSEONG_L = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+
+  function hangulSyllableToEng(ch) {
+    var code = ch.charCodeAt(0) - 0xAC00;
+    if (code < 0 || code > 11171) return ch;
+    var cho = Math.floor(code / (21 * 28));
+    var jung = Math.floor((code % (21 * 28)) / 28);
+    var jong = code % 28;
+    return (JAMO_TO_ENG[CHOSEONG_L[cho]] || '') + (JAMO_TO_ENG[JUNGSEONG_L[jung]] || '') + (jong ? (JAMO_TO_ENG[JONGSEONG_L[jong]] || '') : '');
+  }
+
+  function convertNoteJamo(text) {
+    var s = String(text || '');
+    s = s.replace(/[ㅏ-ㅣ]/g, function (ch) { return JAMO_TO_ENG[ch] || ch; });
+    s = s.replace(/[ㄱ-ㅎ]{2,}/g, function (seq) { return Array.from(seq).map(function (c) { return JAMO_TO_ENG[c] || c; }).join(''); });
+    s = s.replace(/([ㄱ-ㅎ])([0-9])/g, function (_, c, d) { return (JAMO_TO_ENG[c] || c) + d; });
+    s = s.replace(/(^|[\sA-Z0-9\n/,(])([가-힣])([0-9]+)/g, function (_, pre, syl, num) { return pre + hangulSyllableToEng(syl) + num; });
+    s = s.replace(/(^|[\s,/(\n])([a-z]{1,4}\d{0,4}[a-z]?)(?=$|[\s,/)\n])/g, function (_, pre, tok) { return pre + tok.toUpperCase(); });
+    return s;
+  }
+
+  function convertRawPreserveTags(raw) {
+    var segs = parseRedSegments(raw);
+    return segs.map(function (sg) {
+      var c = convertNoteJamo(sg.text);
+      return sg.color ? ('[[' + sg.color + ']]' + c + '[[/' + sg.color + ']]') : c;
+    }).join('');
+  }
+
   function escapeHtml(s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -1144,10 +1187,51 @@
     body.innerHTML = rawToEditableHtml(initRaw);
     body._sec = sec;
 
-    body.addEventListener('input', function () {
-      sec.lines = rawToLines(editableToRaw(body));
+    var bodyComposing = false;
+    body.addEventListener('compositionstart', function () { bodyComposing = true; });
+    body.addEventListener('compositionend', function () {
+      bodyComposing = false;
+      var curRaw = editableToRaw(body);
+      var conv = convertRawPreserveTags(curRaw);
+      if (conv !== curRaw) {
+        body.innerHTML = rawToEditableHtml(conv);
+        // 커서를 맨 끝으로 안전 이동
+        var rng = document.createRange();
+        rng.selectNodeContents(body);
+        rng.collapse(false);
+        var sel = window.getSelection();
+        if (sel) { sel.removeAllRanges(); sel.addRange(rng); }
+      }
+      sec.lines = rawToLines(conv);
       state.sample = false;
       renderPreview();
+    });
+    body.addEventListener('input', function () {
+      var curRaw = editableToRaw(body);
+      if (!bodyComposing) {
+        var conv = convertRawPreserveTags(curRaw);
+        if (conv !== curRaw) {
+          body.innerHTML = rawToEditableHtml(conv);
+          var rng = document.createRange();
+          rng.selectNodeContents(body);
+          rng.collapse(false);
+          var sel = window.getSelection();
+          if (sel) { sel.removeAllRanges(); sel.addRange(rng); }
+          curRaw = conv;
+        }
+      }
+      sec.lines = rawToLines(curRaw);
+      state.sample = false;
+      renderPreview();
+    });
+    body.addEventListener('blur', function () {
+      var curRaw = editableToRaw(body);
+      var conv = convertRawPreserveTags(curRaw);
+      if (conv !== curRaw) {
+        body.innerHTML = rawToEditableHtml(conv);
+        sec.lines = rawToLines(conv);
+        renderPreview();
+      }
     });
     body.addEventListener('paste', function (e) {
       e.preventDefault();

@@ -1,0 +1,9 @@
+{
+  "name": "daily-flight-info",
+  "version": "1.0.0",
+  "private": true,
+  "description": "비행편 특이사항 — 게시판 사진을 Gemini Vision으로 인식해 카드 이미지로 정리하는 웹앱과 Vercel 프록시",
+  "engines": {
+    "node": ">=20"
+  }
+}

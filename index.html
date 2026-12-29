@@ -201,6 +201,24 @@
     background: var(--slate-soft); color: var(--text);
   }
   .sec-title:focus { box-shadow: 0 0 0 2px rgba(37, 99, 235, .35); }
+  .sec-color-btn {
+    width: 28px; height: 28px; border-radius: 999px; border: 2px solid #FFFFFF;
+    box-shadow: 0 0 0 1px #CBD5E1; padding: 0; cursor: pointer; flex-shrink: 0;
+  }
+  .sec-color-btn:active { transform: scale(.92); }
+  .pastel-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .pastel-swatch {
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+    border: none; background: transparent; padding: 0; cursor: pointer;
+  }
+  .pastel-dot {
+    width: 42px; height: 42px; border-radius: 999px;
+    border: 2px solid #FFFFFF; box-shadow: 0 0 0 1.5px rgba(15, 23, 42, .12);
+    transition: transform .1s ease;
+  }
+  .pastel-swatch.on .pastel-dot { box-shadow: 0 0 0 2.5px var(--blue); }
+  .pastel-swatch:active .pastel-dot { transform: scale(.9); }
+  .pastel-name { font-size: 11px; font-weight: 600; color: var(--sub); white-space: nowrap; }
   .icon-btn {
     appearance: none; border: 1px solid var(--border); background: #FFFFFF; color: var(--sub);
     width: 30px; height: 30px; border-radius: 9px; font-size: 11px; cursor: pointer; flex-shrink: 0;
@@ -424,7 +442,7 @@
         <button type="button" class="btn-xs" id="clearBtn">비우기</button>
       </div>
     </div>
-    <div class="notice" id="sampleNotice" hidden>예시입니다. 아래에서 내용을 직접 고칠 수도 있어요.</div>
+    <div class="notice" id="sampleNotice" hidden>아래에서 내용을 직접 고칠 수 있어요.</div>
     <div id="sectionList"></div>
     <div class="add-sec">
       <select id="newSecType" aria-label="새 섹션 종류">
@@ -449,6 +467,17 @@
   <div class="action-inner">
     <button type="button" class="btn btn-ghost" id="copyTextBtn">텍스트 복사</button>
     <button type="button" class="btn btn-primary" id="shareBtn">이미지 공유</button>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="colorModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="섹션 바탕색 선택">
+    <h3>배지 바탕색 고르기</h3>
+    <div class="pastel-grid" id="pastelGrid"></div>
+    <div class="cal-foot">
+      <button type="button" class="btn-sm" id="colorAutoBtn">자동 색</button>
+      <button type="button" class="btn-sm primary-soft" id="colorCloseBtn">닫기</button>
+    </div>
   </div>
 </div>
 
@@ -565,6 +594,32 @@
     peach:    { bg: '#F7D6D6', fg: '#221414' }, // 출발편 결항
     yellow:   { bg: '#FBF1C7', fg: '#222014' }  // 기타
   };
+  var PASTEL_COLORS = [
+    { name: '연초록', bg: '#CFE8CE', fg: '#141C16' },
+    { name: '연보라', bg: '#E9CAE7', fg: '#1C141E' },
+    { name: '연파랑', bg: '#D2E0F0', fg: '#161A22' },
+    { name: '연분홍', bg: '#F7D6D6', fg: '#221414' },
+    { name: '연노랑', bg: '#FBF1C7', fg: '#222014' },
+    { name: '연살구', bg: '#FCE0C5', fg: '#24180F' },
+    { name: '연민트', bg: '#C8ECE6', fg: '#112220' },
+    { name: '연하늘', bg: '#C9ECFA', fg: '#122026' },
+    { name: '연라일락', bg: '#DDD6FA', fg: '#181426' },
+    { name: '연회색', bg: '#E5E7EB', fg: '#18181B' }
+  ];
+
+  function getBadgeStyle(secOrTitle, customBg) {
+    if (customBg) {
+      for (var i = 0; i < PASTEL_COLORS.length; i++) {
+        if (PASTEL_COLORS[i].bg.toLowerCase() === String(customBg).toLowerCase()) return PASTEL_COLORS[i];
+      }
+      return { bg: customBg, fg: '#141418' };
+    }
+    var title = (secOrTitle && typeof secOrTitle === 'object') ? secOrTitle.title : secOrTitle;
+    var bg = (secOrTitle && typeof secOrTitle === 'object') ? secOrTitle.bg : '';
+    if (bg) return getBadgeStyle(title, bg);
+    return BADGES[badgeKey(title)];
+  }
+
   var SEC_PRESETS = {
     'dep-hd': '출발편 H/D',
     'dep-delay': '출발편 지연',
@@ -716,7 +771,7 @@
         var tx = normalizeText(l.text);
         if (tx) lines.push({ text: tx, isSub: !!l.isSub, isGray: !!l.isGray });
       });
-      if (t || lines.length) secs.push({ title: t, lines: lines });
+      if (t || lines.length) secs.push({ title: t, lines: lines, bg: sec.bg || '' });
     });
 
     // ----- 1차 패스: 높이 계산 -----
@@ -783,7 +838,7 @@
     }
 
     laid.forEach(function (item) {
-      var st = BADGES[badgeKey(item.sec.title)];
+      var st = getBadgeStyle(item.sec);
       ctx.fillStyle = st.bg;
       ctx.fillRect(PAD_X, item.badgeTop, item.bw, BADGE_H);
       if (item.sec.title) {
@@ -1036,10 +1091,10 @@
     ta.style.height = Math.max(34, ta.scrollHeight) + 'px';
   }
 
-  function paintTitleInput(input, title) {
+  function paintTitleInput(input, title, customBg) {
     var t = String(title || '').trim();
-    if (!t) { input.style.background = '#F1F5F9'; input.style.color = '#0F172A'; return; }
-    var st = BADGES[badgeKey(t)];
+    if (!t && !customBg) { input.style.background = '#F1F5F9'; input.style.color = '#0F172A'; return; }
+    var st = getBadgeStyle(t, customBg);
     input.style.background = st.bg;
     input.style.color = st.fg;
   }
@@ -1142,10 +1197,11 @@
     titleInput.value = sec.title;
     titleInput.placeholder = '섹션 제목';
     titleInput.setAttribute('aria-label', '섹션 제목');
-    paintTitleInput(titleInput, sec.title);
+    paintTitleInput(titleInput, sec.title, sec.bg);
     titleInput.addEventListener('input', function () {
       sec.title = titleInput.value;
-      paintTitleInput(titleInput, sec.title);
+      paintTitleInput(titleInput, sec.title, sec.bg);
+      if (colorBtn) colorBtn.style.background = getBadgeStyle(sec).bg;
       renderPreview();
     });
     titleInput.addEventListener('blur', function () {
@@ -1153,11 +1209,23 @@
       if (n !== titleInput.value) {
         titleInput.value = n;
         sec.title = n;
-        paintTitleInput(titleInput, n);
+        paintTitleInput(titleInput, n, sec.bg);
+        if (colorBtn) colorBtn.style.background = getBadgeStyle(sec).bg;
         renderPreview();
       }
     });
     head.appendChild(titleInput);
+
+    var colorBtn = document.createElement('button');
+    colorBtn.type = 'button';
+    colorBtn.className = 'sec-color-btn';
+    colorBtn.title = '배지 바탕색 고르기';
+    colorBtn.setAttribute('aria-label', '배지 바탕색 고르기');
+    colorBtn.style.background = getBadgeStyle(sec).bg;
+    colorBtn.addEventListener('click', function () {
+      if (window.__openColorPicker) window.__openColorPicker(sec);
+    });
+    head.appendChild(colorBtn);
 
     head.appendChild(iconBtn('▲', '섹션 위로', function () {
       if (si > 0) { moveItem(state.sections, si, si - 1); state.sample = false; renderEditor(); renderPreview(); }
@@ -1886,6 +1954,55 @@
       } else {
         toast('시간은 4자리 숫자(예: 2350)로 입력해 주세요');
       }
+    });
+
+    // ---- 섹션 바탕색 피커 (파스텔 10색) ----
+    var activeColorSec = null;
+    function renderPastelGrid() {
+      var grid = $('pastelGrid');
+      grid.innerHTML = '';
+      var curBg = activeColorSec ? (activeColorSec.bg || getBadgeStyle(activeColorSec).bg) : '';
+      PASTEL_COLORS.forEach(function (c) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pastel-swatch' + (curBg.toLowerCase() === c.bg.toLowerCase() ? ' on' : '');
+        var dot = document.createElement('span');
+        dot.className = 'pastel-dot';
+        dot.style.background = c.bg;
+        var nm = document.createElement('span');
+        nm.className = 'pastel-name';
+        nm.textContent = c.name;
+        btn.appendChild(dot);
+        btn.appendChild(nm);
+        btn.addEventListener('click', function () {
+          if (activeColorSec) {
+            activeColorSec.bg = c.bg;
+            state.sample = false;
+            renderEditor();
+            renderPreview();
+          }
+          $('colorModal').hidden = true;
+        });
+        grid.appendChild(btn);
+      });
+    }
+    window.__openColorPicker = function (sec) {
+      activeColorSec = sec;
+      renderPastelGrid();
+      $('colorModal').hidden = false;
+    };
+    $('colorAutoBtn').addEventListener('click', function () {
+      if (activeColorSec) {
+        activeColorSec.bg = '';
+        state.sample = false;
+        renderEditor();
+        renderPreview();
+      }
+      $('colorModal').hidden = true;
+    });
+    $('colorCloseBtn').addEventListener('click', function () { $('colorModal').hidden = true; });
+    $('colorModal').addEventListener('click', function (e) {
+      if (e.target === $('colorModal')) $('colorModal').hidden = true;
     });
 
     // ---- 커스텀 날짜 달력 (일자 탭 시 즉시 닫힘) ----

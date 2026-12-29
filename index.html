@@ -276,6 +276,20 @@
   .sec-body .hl-gray { color: #9CA3AF !important; }
   .sec-body .hl-black { color: #141418 !important; font-weight: 600; }
   .sec-body:empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; }
+  .sec-flight-row { display: flex; align-items: stretch; gap: 6px; margin-top: 2px; }
+  .sec-flight-input {
+    flex: 1 1 auto; min-width: 0; height: 34px; border-radius: 9px;
+    border: 1px solid var(--border); background: #FFFFFF; padding: 0 10px;
+    font-size: 13px; font-weight: 600; color: var(--text); outline: none;
+  }
+  .sec-flight-input:focus { border-color: #93C5FD; box-shadow: 0 0 0 3px rgba(37, 99, 235, .10); }
+  .sec-flight-btn {
+    appearance: none; flex: 0 0 auto; height: 34px; padding: 0 12px; border-radius: 9px;
+    border: 1px solid #C7D9FF; background: #EEF4FF; color: #1F5FD6;
+    font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  }
+  .sec-flight-btn:active { opacity: .75; }
+  .sec-flight-btn:disabled { opacity: .55; cursor: default; }
   .line-text.is-gray { color: #9CA3AF; }
   .line-text .hl-red { color: #DC2626 !important; font-weight: 700; }
   .line-text .hl-gray { color: #9CA3AF !important; }
@@ -1366,6 +1380,88 @@
       window.__lastFocusedLine = body;
     });
     card.appendChild(body);
+
+    // 섹션별 실시간 항공편 조회 (icn-flight-api.vercel.app)
+    var fRow = document.createElement('div');
+    fRow.className = 'sec-flight-row';
+
+    var fInput = document.createElement('input');
+    fInput.type = 'text';
+    fInput.className = 'sec-flight-input';
+    fInput.placeholder = '편명 조회 (예: KE853)';
+    fInput.enterKeyHint = 'search';
+    fInput.setAttribute('aria-label', '실시간 항공편 조회');
+    var fComp = false;
+    fInput.addEventListener('compositionstart', function () { fComp = true; });
+    fInput.addEventListener('compositionend', function () {
+      fComp = false;
+      fInput.value = convertNoteJamo(fInput.value);
+    });
+    fInput.addEventListener('input', function () {
+      if (!fComp) fInput.value = convertNoteJamo(fInput.value);
+    });
+
+    var fBtn = document.createElement('button');
+    fBtn.type = 'button';
+    fBtn.className = 'sec-flight-btn';
+    fBtn.textContent = '🔍 조회';
+
+    async function runFlightLookup() {
+      var q = convertNoteJamo(fInput.value).replace(/\s+/g, '').toUpperCase();
+      if (!q) { toast('편명을 입력해 주세요 (예: KE853)'); return; }
+      fInput.blur();
+      fBtn.disabled = true;
+      var origLabel = fBtn.textContent;
+      fBtn.textContent = '조회 중…';
+      try {
+        var resp = await fetch('https://icn-flight-api.vercel.app/api/flight?q=' + encodeURIComponent(q));
+        var data = await resp.json().catch(function () { return null; });
+        if (!resp.ok || !data || !data.ok || !Array.isArray(data.flights) || !data.flights.length) {
+          toast((data && data.message) ? data.message : (q + ' 정보를 찾지 못했어요'));
+          return;
+        }
+        var f = data.flights[0];
+        var fid = String(f.flightId || q).toUpperCase();
+        var city = String(f.airport || '').trim();
+        var st = String(f.scheduleTime || '').trim();
+        var et = String(f.estimatedTime || '').trim();
+        var rm = String(f.remark || '').trim();
+        var parts = [fid];
+        if (city) parts.push(city);
+        if (st && et && et !== st) parts.push(st + ' → ' + et);
+        else if (st) parts.push(st);
+        else if (et) parts.push(et);
+        if (rm && /결항|회항/.test(rm)) parts.push(rm);
+        var lineStr = parts.join(' ');
+
+        var curRaw = editableToRaw(body);
+        var nextRaw = curRaw ? (curRaw + '\n' + lineStr) : lineStr;
+        body.innerHTML = rawToEditableHtml(nextRaw);
+        sec.lines = rawToLines(nextRaw);
+        state.sample = false;
+        renderPreview();
+        updateSummary();
+        fInput.value = '';
+        toast(lineStr + ' 추가했어요!');
+      } catch (err) {
+        toast('조회 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요');
+      } finally {
+        fBtn.disabled = false;
+        fBtn.textContent = origLabel;
+      }
+    }
+
+    fBtn.addEventListener('click', runFlightLookup);
+    fInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runFlightLookup();
+      }
+    });
+
+    fRow.appendChild(fInput);
+    fRow.appendChild(fBtn);
+    card.appendChild(fRow);
 
     return card;
   }

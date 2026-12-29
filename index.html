@@ -125,10 +125,11 @@
   /* ---------- options ---------- */
   .opt-row { display: flex; flex-direction: column; gap: 8px; }
   .opt-label { font-size: 13px; font-weight: 700; color: var(--sub); letter-spacing: -0.01em; }
-  .pills { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .pill {
     appearance: none; border: 1px solid var(--border); background: #FFFFFF; color: var(--sub);
-    font-size: 14px; font-weight: 600; height: 38px; padding: 0 13px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 600; height: 36px; padding: 0 4px; border-radius: 999px;
+    white-space: nowrap; text-align: center;
     cursor: pointer; transition: background .12s ease, color .12s ease, border-color .12s ease;
   }
   .pill.on { background: var(--blue); border-color: var(--blue); color: #FFFFFF; box-shadow: 0 4px 10px rgba(37, 99, 235, .25); }

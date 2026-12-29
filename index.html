@@ -233,6 +233,18 @@
   .btn-xs.tb-gray { background: #EEF0F3; border-color: #D1D5DB; color: #6B7280; }
   .btn-xs.tb-red { background: #FEF2F2; border-color: #FECACA; color: #DC2626; }
   .btn-xs.tb-black { background: #FFFFFF; border-color: #CBD5E1; color: #141418; }
+  .sec-body {
+    width: 100%; min-height: 76px; border: 1px solid var(--border); border-radius: 10px;
+    background: #FFFFFF; padding: 9px 11px; font-size: 13.5px; line-height: 1.55;
+    font-weight: 500; color: var(--text); outline: none; display: block;
+    white-space: pre-wrap; word-break: break-word; cursor: text;
+    -webkit-user-select: text; user-select: text;
+  }
+  .sec-body:focus { border-color: #93C5FD; box-shadow: 0 0 0 3px rgba(37, 99, 235, .10); }
+  .sec-body .hl-red { color: #DC2626 !important; font-weight: 700; }
+  .sec-body .hl-gray { color: #9CA3AF !important; }
+  .sec-body .hl-black { color: #141418 !important; font-weight: 600; }
+  .sec-body:empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; }
   .line-text.is-gray { color: #9CA3AF; }
   .line-text .hl-red { color: #DC2626 !important; font-weight: 700; }
   .line-text .hl-gray { color: #9CA3AF !important; }
@@ -815,7 +827,7 @@
         if (stripRedTags(normalizeText(l.text))) { lines++; if (l.isGray) gray++; }
       });
     });
-    $('summaryLabel').textContent = state.sections.length + '개 섹션 · ' + lines + '개 줄' + (gray ? ' · 회색 ' + gray + '줄' : '');
+    $('summaryLabel').textContent = state.sections.length + '개 섹션 · ' + lines + '개 줄';
     $('sampleNotice').hidden = !state.sample;
   }
 
@@ -837,13 +849,21 @@
 
   function editableToRaw(el) {
     var parts = [];
+    function pushText(t, col) {
+      if (t) parts.push({ text: t, color: col });
+    }
     function walk(node, curColor) {
       if (node.nodeType === 3) {
-        var t = node.nodeValue || '';
-        if (t) parts.push({ text: t, color: curColor });
+        pushText(node.nodeValue || '', curColor);
         return;
       }
-      if (node.nodeType !== 1 || node.tagName === 'BR') return;
+      if (node.nodeType !== 1) return;
+      var tag = node.tagName;
+      if (tag === 'BR') { pushText('\n', ''); return; }
+      var isBlock = (tag === 'DIV' || tag === 'P');
+      if (isBlock && parts.length && parts[parts.length - 1].text.slice(-1) !== '\n') {
+        pushText('\n', '');
+      }
       var nextColor = curColor;
       if (node.classList) {
         if (node.classList.contains('hl-red')) nextColor = 'r';
@@ -855,6 +875,11 @@
     walk(el, '');
     var out = '', open = '';
     parts.forEach(function (p) {
+      if (p.text === '\n') {
+        if (open) { out += '[[/' + open + ']]'; open = ''; }
+        out += '\n';
+        return;
+      }
       if (p.color !== open) {
         if (open) out += '[[/' + open + ']]';
         if (p.color) out += '[[' + p.color + ']]';
@@ -863,7 +888,46 @@
       out += p.text;
     });
     if (open) out += '[[/' + open + ']]';
-    return out;
+    // 끝에 자동으로 붙은 불필요한 개행 정리
+    return out.replace(/\n+$/, '');
+  }
+
+  function linesToRaw(lines) {
+    return (lines || []).map(function (ln) {
+      var tx = String((ln && ln.text) || '');
+      if (!tx) return '';
+      if (ln.isGray && !/\[\[[rgk]\]\]/.test(tx)) {
+        return '[[g]]' + tx + '[[/g]]';
+      }
+      return tx;
+    }).join('\n');
+  }
+
+  function rawToLines(raw) {
+    var src = String(raw || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    if (!src.trim()) return [];
+    var segs = parseRedSegments(src);
+    // 줄 단위로 나누며 열려 있는 색 태그 유지
+    var outLines = [{ text: '', color: '' }];
+    segs.forEach(function (sg) {
+      var chunks = sg.text.split('\n');
+      for (var i = 0; i < chunks.length; i++) {
+        if (i > 0) outLines.push({ text: '', color: sg.color || '' });
+        var cur = outLines[outLines.length - 1];
+        var ch = chunks[i];
+        if (!ch) continue;
+        if (sg.color) cur.text += '[[' + sg.color + ']]' + ch + '[[/' + sg.color + ']]';
+        else cur.text += ch;
+      }
+    });
+    return outLines.map(function (item) {
+      var t = item.text.trim();
+      if (!t) return null;
+      var plain = stripRedTags(t).trim();
+      if (!plain) return null;
+      var isSub = /^[-–—]/.test(plain);
+      return { text: t, isSub: isSub, isGray: false };
+    }).filter(Boolean);
   }
 
   function getPlainOffsets(root, range) {
@@ -876,7 +940,13 @@
         pos += len;
         return;
       }
-      if (node.nodeType !== 1 || node.tagName === 'BR') return;
+      if (node.nodeType !== 1) return;
+      if (node.tagName === 'BR') {
+        if (node === range.startContainer) start = pos;
+        if (node === range.endContainer) end = pos;
+        pos += 1;
+        return;
+      }
       if (node === range.startContainer && range.startOffset === 0 && start < 0) start = pos;
       for (var i = 0; i < node.childNodes.length; i++) {
         if (node === range.startContainer && i === range.startOffset) start = pos;
@@ -1061,31 +1131,33 @@
     }, false, true));
     card.appendChild(head);
 
-    sec.lines.forEach(function (ln, li) {
-      card.appendChild(buildLineEl(sec, ln, li));
-    });
+    // 섹션 자유 입력 텍스트 상자 (엔터로 줄바꿈, 회색/빨강/검정 그대로 표시)
+    var body = document.createElement('div');
+    body.className = 'sec-body';
+    body.contentEditable = 'true';
+    body.spellcheck = false;
+    body.setAttribute('role', 'textbox');
+    body.setAttribute('aria-multiline', 'true');
+    body.setAttribute('aria-label', (sec.title || '섹션') + ' 내용');
+    body.setAttribute('data-placeholder', '여기에 비행편 내용을 자유롭게 입력하세요 (엔터로 줄바꿈)');
+    var initRaw = linesToRaw(sec.lines);
+    body.innerHTML = rawToEditableHtml(initRaw);
+    body._sec = sec;
 
-    var foot = document.createElement('div');
-    foot.className = 'sec-foot';
-
-    var addBtn = document.createElement('button');
-    addBtn.type = 'button';
-    addBtn.className = 'add-line';
-    addBtn.textContent = '＋ 줄 추가';
-    addBtn.addEventListener('click', function () {
-      sec.lines.push({ text: '', isSub: false, isGray: false });
+    body.addEventListener('input', function () {
+      sec.lines = rawToLines(editableToRaw(body));
       state.sample = false;
-      renderEditor();
       renderPreview();
-      var cards = $('sectionList').querySelectorAll('.sec-card');
-      var target = cards[si];
-      if (target) {
-        var tas = target.querySelectorAll('.line-text');
-        if (tas.length) tas[tas.length - 1].focus();
-      }
     });
-    foot.appendChild(addBtn);
-    card.appendChild(foot);
+    body.addEventListener('paste', function (e) {
+      e.preventDefault();
+      var txt = (e.clipboardData || window.clipboardData).getData('text/plain') || '';
+      document.execCommand('insertText', false, txt.replace(/\r\n/g, '\n'));
+    });
+    body.addEventListener('focus', function () {
+      window.__lastFocusedLine = body;
+    });
+    card.appendChild(body);
 
     return card;
   }
@@ -1540,19 +1612,17 @@
   }
 
   function bindEvents() {
-    // iOS Safari 글자 드래그(선택 영역) 실시간 저장 (contenteditable 지원)
+    // iOS Safari 글자 드래그(선택 영역) 실시간 저장 (섹션 텍스트 상자)
     document.addEventListener('selectionchange', function () {
       var sel = window.getSelection ? window.getSelection() : null;
       if (!sel || !sel.rangeCount || sel.isCollapsed) return;
       var rng = sel.getRangeAt(0);
       var node = rng.startContainer.nodeType === 1 ? rng.startContainer : rng.startContainer.parentNode;
-      var el = node && node.closest ? node.closest('.line-text') : null;
+      var el = node && node.closest ? node.closest('.sec-body') : null;
       if (!el) return;
       var offs = getPlainOffsets(el, rng);
       if (!offs) return;
       el._lastSel = offs;
-      var c = el.closest('.sec-card');
-      if (c) c._lastActiveTa = el;
       window.__lastRedTarget = { ta: el, start: offs.start, end: offs.end };
       window.__lastFocusedLine = el;
     });
@@ -1565,12 +1635,11 @@
       if (now - lastTbApply < 280) return;
       lastTbApply = now;
 
-      // 현재 선택 먼저 캡처
       var sel = window.getSelection ? window.getSelection() : null;
       if (sel && sel.rangeCount && !sel.isCollapsed) {
         var rng = sel.getRangeAt(0);
         var nd = rng.startContainer.nodeType === 1 ? rng.startContainer : rng.startContainer.parentNode;
-        var edNow = nd && nd.closest ? nd.closest('.line-text') : null;
+        var edNow = nd && nd.closest ? nd.closest('.sec-body') : null;
         if (edNow) {
           var offsNow = getPlainOffsets(edNow, rng);
           if (offsNow) {
@@ -1586,7 +1655,7 @@
         var ta = target.ta;
         var nextRaw = setColorRangeOnRaw(editableToRaw(ta), target.start, target.end, code);
         ta.innerHTML = rawToEditableHtml(nextRaw);
-        if (ta._ln) ta._ln.text = nextRaw;
+        if (ta._sec) ta._sec.lines = rawToLines(nextRaw);
         ta._lastSel = null;
         window.__lastRedTarget = null;
         if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (_) {} }
@@ -1596,22 +1665,20 @@
         return;
       }
 
-      // 드래그된 글자가 없으면 마지막으로 누른 줄 전체에 적용
-      var lineEl = window.__lastFocusedLine;
-      if (lineEl && document.body.contains(lineEl) && lineEl._ln) {
-        var plain = stripRedTags(editableToRaw(lineEl));
-        lineEl._ln.text = plain;
-        if (code === 'g') lineEl._ln.isGray = true;
-        else if (code === 'k') lineEl._ln.isGray = false;
-        else if (code === 'r') lineEl._ln.text = '[[r]]' + plain + '[[/r]]';
+      // 드래그한 글자가 없으면 마지막으로 누른 텍스트 상자 전체에 적용
+      var boxEl = window.__lastFocusedLine;
+      if (boxEl && document.body.contains(boxEl) && boxEl._sec) {
+        var plain = stripRedTags(editableToRaw(boxEl));
+        var nextAll = code === 'k' ? plain : ('[[' + code + ']]' + plain + '[[/' + code + ']]');
+        boxEl.innerHTML = rawToEditableHtml(nextAll);
+        boxEl._sec.lines = rawToLines(nextAll);
         state.sample = false;
-        renderEditor();
         renderPreview();
-        toast('줄 전체를 ' + label + '으로 바꿨어요');
+        toast('상자 전체를 ' + label + '으로 바꿨어요');
         return;
       }
 
-      toast('먼저 글자를 드래그하거나 줄을 눌러 주세요');
+      toast('먼저 글자를 드래그하거나 입력칸을 눌러 주세요');
     }
     [['tbGrayBtn', 'g', '회색'], ['tbRedBtn', 'r', '빨간색'], ['tbBlackBtn', 'k', '검정색']].forEach(function (cfg) {
       var btn = $(cfg[0]);

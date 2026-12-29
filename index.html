@@ -219,6 +219,19 @@
   .pastel-swatch.on .pastel-dot { box-shadow: 0 0 0 2.5px var(--blue); }
   .pastel-swatch:active .pastel-dot { transform: scale(.9); }
   .pastel-name { font-size: 11px; font-weight: 600; color: var(--sub); white-space: nowrap; }
+  .sec-drag-btn {
+    width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border);
+    background: #FFFFFF; color: var(--muted); font-size: 15px; font-weight: 700;
+    line-height: 1; display: inline-flex; align-items: center; justify-content: center;
+    cursor: grab; flex-shrink: 0; touch-action: none;
+    -webkit-user-select: none; user-select: none;
+  }
+  .sec-drag-btn:active { cursor: grabbing; background: var(--blue-soft); border-color: #BFDBFE; color: var(--blue-ink); }
+  .sec-card.is-dragging {
+    position: relative; z-index: 20;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, .16);
+    border-color: #93C5FD; opacity: .96; transform: scale(1.01);
+  }
   .icon-btn {
     appearance: none; border: 1px solid var(--border); background: #FFFFFF; color: var(--sub);
     width: 30px; height: 30px; border-radius: 9px; font-size: 11px; cursor: pointer; flex-shrink: 0;
@@ -1227,12 +1240,56 @@
     });
     head.appendChild(colorBtn);
 
-    head.appendChild(iconBtn('▲', '섹션 위로', function () {
-      if (si > 0) { moveItem(state.sections, si, si - 1); state.sample = false; renderEditor(); renderPreview(); }
-    }, si === 0));
-    head.appendChild(iconBtn('▼', '섹션 아래로', function () {
-      if (si < state.sections.length - 1) { moveItem(state.sections, si, si + 1); state.sample = false; renderEditor(); renderPreview(); }
-    }, si === state.sections.length - 1));
+    var dragBtn = document.createElement('button');
+    dragBtn.type = 'button';
+    dragBtn.className = 'sec-drag-btn';
+    dragBtn.textContent = '≡';
+    dragBtn.title = '드래그해서 섹션 위치 이동';
+    dragBtn.setAttribute('aria-label', '드래그해서 섹션 위치 이동');
+    dragBtn.addEventListener('pointerdown', function (e) {
+      if (state.sections.length < 2) return;
+      e.preventDefault();
+      var list = $('sectionList');
+      var startY = e.clientY;
+      card.classList.add('is-dragging');
+      if (dragBtn.setPointerCapture) { try { dragBtn.setPointerCapture(e.pointerId); } catch (_) {} }
+      function onMove(ev) {
+        var dy = ev.clientY - startY;
+        card.style.transform = 'translateY(' + dy + 'px) scale(1.01)';
+        var cards = Array.prototype.slice.call(list.querySelectorAll('.sec-card'));
+        var curIdx = cards.indexOf(card);
+        if (curIdx < 0) return;
+        var myRect = card.getBoundingClientRect();
+        var myMid = myRect.top + myRect.height / 2;
+        for (var i = 0; i < cards.length; i++) {
+          if (i === curIdx) continue;
+          var r = cards[i].getBoundingClientRect();
+          var mid = r.top + r.height / 2;
+          if ((i < curIdx && myMid < mid) || (i > curIdx && myMid > mid)) {
+            moveItem(state.sections, curIdx, i);
+            if (i < curIdx) list.insertBefore(card, cards[i]);
+            else list.insertBefore(card, cards[i].nextSibling);
+            startY = ev.clientY;
+            card.style.transform = 'scale(1.01)';
+            break;
+          }
+        }
+      }
+      function onUp() {
+        dragBtn.removeEventListener('pointermove', onMove);
+        dragBtn.removeEventListener('pointerup', onUp);
+        dragBtn.removeEventListener('pointercancel', onUp);
+        card.classList.remove('is-dragging');
+        card.style.transform = '';
+        state.sample = false;
+        renderEditor();
+        renderPreview();
+      }
+      dragBtn.addEventListener('pointermove', onMove);
+      dragBtn.addEventListener('pointerup', onUp);
+      dragBtn.addEventListener('pointercancel', onUp);
+    });
+    head.appendChild(dragBtn);
     head.appendChild(iconBtn('✕', '섹션 삭제', function () {
       state.sections.splice(si, 1);
       state.sample = false;
@@ -1249,7 +1306,7 @@
     body.setAttribute('role', 'textbox');
     body.setAttribute('aria-multiline', 'true');
     body.setAttribute('aria-label', (sec.title || '섹션') + ' 내용');
-    body.setAttribute('data-placeholder', '여기에 비행편 내용을 자유롭게 입력하세요 (엔터로 줄바꿈)');
+    body.setAttribute('data-placeholder', '출도착 특이사항 작성');
     var initRaw = linesToRaw(sec.lines);
     body.innerHTML = rawToEditableHtml(initRaw);
     body._sec = sec;

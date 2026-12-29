@@ -200,12 +200,19 @@
   }
   .line-text:focus { background: #F8FAFD; border-color: #BFDBFE; }
 
+  .sec-foot { display: flex; align-items: center; gap: 6px; margin-left: 2px; }
   .add-line {
-    align-self: flex-start; margin-left: 2px; height: 30px; padding: 0 10px; border-radius: 9px;
+    height: 30px; padding: 0 10px; border-radius: 9px;
     border: 1px dashed #C7D4E5; background: #F8FAFD; color: var(--sub);
     font-size: 12px; font-weight: 600; cursor: pointer;
   }
   .add-line:active { transform: scale(.96); }
+  .red-btn {
+    height: 30px; padding: 0 10px; border-radius: 9px;
+    border: 1px solid #FECACA; background: #FEF2F2; color: #DC2626;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .red-btn:active { transform: scale(.96); }
 
   .add-sec { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .add-sec select, .add-sec input {
@@ -339,7 +346,7 @@
 
   <section class="card" id="previewCard">
     <div class="preview-head">
-      <h2 class="h2">미리보기</h2>
+      <h2 class="h2">데일리인포</h2>
     </div>
     <div class="canvas-wrap"><canvas id="previewCanvas" aria-label="비행편 특이사항 카드 미리보기"></canvas></div>
     <div class="preview-foot">보이는 그대로 카드 이미지가 만들어져요.</div>
@@ -380,9 +387,6 @@
     </details>
   </section>
 
-  <footer class="foot">
-    사진은 줄이고 다시 저장한 뒤 인식 서버로만 전송돼요 · 입력한 내용은 이 브라우저에만 남아요
-  </footer>
 </main>
 
 <div class="action-bar">
@@ -429,8 +433,53 @@
   var FONT_STACK = '"Nanum Gothic", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
   var COLORS = {
     bg: '#FFFFFF', date: '#18181C', divider: '#AFB4BA',
-    gray: '#A5A8AE', graySub: '#B2B5BA', black: '#141418', darkSub: '#34363C'
+    gray: '#A5A8AE', graySub: '#B2B5BA', black: '#141418', darkSub: '#34363C',
+    red: '#DC2626'
   };
+
+  function stripRedTags(text) {
+    return String(text == null ? '' : text).replace(/\[\[\/?r\]\]/g, '');
+  }
+
+  function parseRedSegments(text) {
+    var src = String(text == null ? '' : text);
+    var re = /(\[\[r\]\]|\[\[\/r\]\])/g;
+    var segs = [], curRed = false, last = 0, m;
+    while ((m = re.exec(src)) !== null) {
+      if (m.index > last) segs.push({ text: src.slice(last, m.index), isRed: curRed });
+      curRed = (m[0] === '[[r]]');
+      last = re.lastIndex;
+    }
+    if (last < src.length) segs.push({ text: src.slice(last), isRed: curRed });
+    return segs;
+  }
+
+  function wrapRichText(ctx, rawText, maxW) {
+    var segs = parseRedSegments(rawText);
+    var plain = stripRedTags(rawText);
+    var pieces = wrapText(ctx, plain, maxW);
+    if (!pieces.length) return [];
+    var flags = [];
+    segs.forEach(function (sg) {
+      for (var i = 0; i < sg.text.length; i++) flags.push(sg.isRed);
+    });
+    var pos = 0;
+    return pieces.map(function (lineStr) {
+      var idx = plain.indexOf(lineStr, pos);
+      if (idx < 0) idx = pos;
+      var lineSegs = [];
+      for (var k = 0; k < lineStr.length; k++) {
+        var isR = !!flags[idx + k];
+        if (!lineSegs.length || lineSegs[lineSegs.length - 1].isRed !== isR) {
+          lineSegs.push({ text: lineStr[k], isRed: isR });
+        } else {
+          lineSegs[lineSegs.length - 1].text += lineStr[k];
+        }
+      }
+      pos = idx + lineStr.length;
+      return { text: lineStr, segs: lineSegs };
+    });
+  }
   var BADGES = {
     green:    { bg: '#CFE8CE', fg: '#141C16' }, // 출발편 H/D · 지연
     lavender: { bg: '#E9CAE7', fg: '#1C141E' }, // 도착편 H/D · 지연
@@ -607,9 +656,9 @@
         var lh = ln.isSub ? LH_SUB : LH_LINE;
         var maxW = MAX_TEXT_W - (ln.isSub ? 16 : 0);
         mctx.font = fontStr(700, size);
-        var pieces = wrapText(mctx, ln.text, maxW);
+        var pieces = wrapRichText(mctx, ln.text, maxW);
         pieces.forEach(function (p, pi) {
-          rows.push({ text: p, isSub: ln.isSub, isGray: ln.isGray, size: size, lh: lh, indent: pi === 0 ? 2 : 20, top: y });
+          rows.push({ text: p.text, segs: p.segs, isSub: ln.isSub, isGray: ln.isGray, size: size, lh: lh, indent: pi === 0 ? 2 : 20, top: y });
           y += lh;
         });
       });
@@ -668,10 +717,16 @@
         var f = fontStr(700, r.size);
         ctx.font = f;
         var m = inkMetrics(f, r.size);
-        ctx.fillStyle = r.isGray
+        var baseColor = r.isGray
           ? (r.isSub ? COLORS.graySub : COLORS.gray)
           : (r.isSub ? COLORS.darkSub : COLORS.black);
-        ctx.fillText(r.text, PAD_X + r.indent, r.top + m.asc);
+        var curX = PAD_X + r.indent;
+        var segs = r.segs && r.segs.length ? r.segs : [{ text: r.text, isRed: false }];
+        segs.forEach(function (sg) {
+          ctx.fillStyle = (sg.isRed && !r.isGray) ? COLORS.red : baseColor;
+          ctx.fillText(sg.text, curX, r.top + m.asc);
+          curX += ctx.measureText(sg.text).width;
+        });
       });
     });
 
@@ -686,7 +741,7 @@
     var lines = 0, gray = 0;
     state.sections.forEach(function (sec) {
       sec.lines.forEach(function (l) {
-        if (normalizeText(l.text)) { lines++; if (l.isGray) gray++; }
+        if (stripRedTags(normalizeText(l.text))) { lines++; if (l.isGray) gray++; }
       });
     });
     $('summaryLabel').textContent = state.sections.length + '개 섹션 · ' + lines + '개 줄' + (gray ? ' · 회색 ' + gray + '줄' : '');
@@ -769,6 +824,19 @@
     });
     ta.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); ta.blur(); }
+    });
+    ['select', 'keyup', 'mouseup', 'touchend', 'input'].forEach(function (ev) {
+      ta.addEventListener(ev, function () {
+        if (ta.selectionEnd > ta.selectionStart) {
+          ta._lastSel = { start: ta.selectionStart, end: ta.selectionEnd };
+          var c = ta.closest('.sec-card');
+          if (c) c._lastActiveTa = ta;
+        }
+      });
+    });
+    ta.addEventListener('focus', function () {
+      var c = ta.closest('.sec-card');
+      if (c) c._lastActiveTa = ta;
     });
     row.appendChild(ta);
 
@@ -853,6 +921,9 @@
       card.appendChild(buildLineEl(sec, ln, li));
     });
 
+    var foot = document.createElement('div');
+    foot.className = 'sec-foot';
+
     var addBtn = document.createElement('button');
     addBtn.type = 'button';
     addBtn.className = 'add-line';
@@ -869,7 +940,50 @@
         if (tas.length) tas[tas.length - 1].focus();
       }
     });
-    card.appendChild(addBtn);
+    foot.appendChild(addBtn);
+
+    var redBtn = document.createElement('button');
+    redBtn.type = 'button';
+    redBtn.className = 'red-btn';
+    redBtn.textContent = '빨강';
+    redBtn.title = '드래그한 글자를 빨간색으로 표시하거나 해제';
+    redBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    redBtn.addEventListener('click', function () {
+      var ta = card._lastActiveTa;
+      if (!ta || !card.contains(ta)) {
+        toast('빨간색으로 바꿀 글자를 먼저 드래그해 주세요');
+        return;
+      }
+      var s = ta.selectionStart, en = ta.selectionEnd;
+      if (!(typeof s === 'number' && typeof en === 'number' && en > s) && ta._lastSel) {
+        s = ta._lastSel.start;
+        en = ta._lastSel.end;
+      }
+      if (!(en > s)) {
+        toast('빨간색으로 바꿀 글자를 먼저 드래그해 주세요');
+        return;
+      }
+      var v = ta.value;
+      var before = v.slice(0, s);
+      var mid = v.slice(s, en);
+      var after = v.slice(en);
+      var newVal;
+      if (before.endsWith('[[r]]') && after.startsWith('[[/r]]')) {
+        newVal = before.slice(0, -5) + mid + after.slice(6);
+      } else if (/^\[\[r\]\][\s\S]*\[\[\/r\]\]$/.test(mid)) {
+        newVal = before + stripRedTags(mid) + after;
+      } else {
+        newVal = before + '[[r]]' + stripRedTags(mid) + '[[/r]]' + after;
+      }
+      ta.value = newVal;
+      ta._lastSel = null;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      state.sample = false;
+      toast('빨간색 표시를 적용했어요');
+    });
+    foot.appendChild(redBtn);
+
+    card.appendChild(foot);
 
     return card;
   }
@@ -1169,7 +1283,7 @@
       var t = normalizeText(sec.title);
       var lines = [];
       sec.lines.forEach(function (l) {
-        var tx = normalizeText(l.text);
+        var tx = stripRedTags(normalizeText(l.text));
         if (tx) lines.push(tx);
       });
       if (!t && !lines.length) return;

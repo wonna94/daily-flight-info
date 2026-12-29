@@ -349,7 +349,7 @@
       <h2 class="h2">데일리인포</h2>
     </div>
     <div class="canvas-wrap"><canvas id="previewCanvas" aria-label="비행편 특이사항 카드 미리보기"></canvas></div>
-    <div class="preview-foot">보이는 그대로 카드 이미지가 만들어져요.</div>
+    <div class="preview-foot">이대로 데일리인포 이미지가 만들어집니다.</div>
   </section>
 
   <section class="card" id="resultCard">
@@ -370,9 +370,11 @@
         <option value="dep-hd">출발편 H/D</option>
         <option value="dep-delay">출발편 지연</option>
         <option value="dep-cancel">출발편 결항</option>
+        <option value="dep-divert">출발편 회항</option>
         <option value="arr-hd">도착편 H/D</option>
         <option value="arr-delay">도착편 지연</option>
         <option value="arr-cancel">도착편 결항</option>
+        <option value="arr-divert">도착편 회항</option>
         <option value="other">기타</option>
       </select>
       <input type="text" id="newSecTitle" placeholder="섹션 제목" aria-label="새 섹션 제목">
@@ -491,9 +493,11 @@
     'dep-hd': '출발편 H/D',
     'dep-delay': '출발편 지연',
     'dep-cancel': '출발편 결항',
+    'dep-divert': '출발편 회항',
     'arr-hd': '도착편 H/D',
     'arr-delay': '도착편 지연',
-    'arr-cancel': '도착편 결항'
+    'arr-cancel': '도착편 결항',
+    'arr-divert': '도착편 회항'
   };
 
   /* ================================================================

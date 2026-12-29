@@ -412,7 +412,7 @@
         <button type="button" class="btn-xs" id="clearBtn">비우기</button>
       </div>
     </div>
-    <div class="notice" id="sampleNotice" hidden>예시 데이터예요. 사진을 올리면 인식 결과로 바뀌고, 아래에서 직접 고칠 수도 있어요.</div>
+    <div class="notice" id="sampleNotice" hidden>예시입니다. 아래에서 내용을 직접 고칠 수도 있어요.</div>
     <div id="sectionList"></div>
     <div class="add-sec">
       <select id="newSecType" aria-label="새 섹션 종류">
@@ -429,13 +429,6 @@
       <input type="text" id="newSecTitle" placeholder="섹션 제목" aria-label="새 섹션 제목">
       <button type="button" class="btn-sm primary-soft" id="addSecBtn">＋ 섹션 추가</button>
     </div>
-    <details class="panel" id="pastePanel">
-      <summary>📋 텍스트 붙여넣기로 채우기</summary>
-      <div class="panel-body">
-        <textarea id="pasteArea" placeholder="게시글 내용을 그대로 붙여넣으면 출입국 통계·점선 상자·메타데이터를 빼고 비행편 줄만 정리해요. (HD → H/D 자동 변환)"></textarea>
-        <button type="button" class="btn-sm primary-soft" id="parseTextBtn">텍스트 분석해서 채우기</button>
-      </div>
-    </details>
   </section>
 
 </main>
@@ -960,22 +953,6 @@
   function buildLineEl(sec, ln, li) {
     var row = document.createElement('div');
     row.className = 'line-row' + (ln.isSub ? ' is-sub' : '');
-
-    // 회색/검정 토글
-    var grayBtn = document.createElement('button');
-    grayBtn.type = 'button';
-    grayBtn.className = 'tog gray' + (ln.isGray ? ' on' : '');
-    grayBtn.textContent = ln.isGray ? '회색' : '검정';
-    grayBtn.title = '눌러서 회색(취소선) ↔ 검정 전환';
-    grayBtn.setAttribute('aria-pressed', ln.isGray ? 'true' : 'false');
-    grayBtn.setAttribute('aria-label', ln.isGray ? '회색 줄 — 눌러서 검정으로' : '검정 줄 — 눌러서 회색으로');
-    grayBtn.addEventListener('click', function () {
-      ln.isGray = !ln.isGray;
-      state.sample = false;
-      renderEditor();
-      renderPreview();
-    });
-    row.appendChild(grayBtn);
 
     // 줄 내용 (실제 회색/검정/빨강이 그대로 보이는 리치 편집창)
     var ta = document.createElement('div');
@@ -1867,28 +1844,30 @@
       }
     });
 
-    // ---- 텍스트 붙여넣기 ----
-    $('parseTextBtn').addEventListener('click', function () {
-      var raw = $('pasteArea').value || '';
-      if (!raw.trim()) { toast('붙여넣은 텍스트가 비어 있어요'); return; }
-      var res = parseRawText(raw);
-      if (!res.sections.length || !res.sections.some(function (s) { return s.lines.some(function (l) { return l.text; }); })) {
-        toast('읽을 수 있는 비행편 줄을 찾지 못했어요');
-        return;
-      }
-      state.sections = res.sections;
-      state.sample = false;
-      if (res.headerDate) {
-        state.date = res.headerDate;
-        $('dateInput').value = state.date;
-        if (window.__syncDateUI) window.__syncDateUI();
-      }
-      renderEditor();
-      renderPreview();
-      $('pasteArea').value = '';
-      $('pastePanel').open = false;
-      toast('텍스트에서 ' + res.sections.length + '개 섹션을 채웠어요');
-    });
+    // ---- 텍스트 붙여넣기 (삭제됨) ----
+    if ($('parseTextBtn')) {
+      $('parseTextBtn').addEventListener('click', function () {
+        var raw = $('pasteArea').value || '';
+        if (!raw.trim()) { toast('붙여넣은 텍스트가 비어 있어요'); return; }
+        var res = parseRawText(raw);
+        if (!res.sections.length || !res.sections.some(function (s) { return s.lines.some(function (l) { return l.text; }); })) {
+          toast('읽을 수 있는 비행편 줄을 찾지 못했어요');
+          return;
+        }
+        state.sections = res.sections;
+        state.sample = false;
+        if (res.headerDate) {
+          state.date = res.headerDate;
+          $('dateInput').value = state.date;
+          if (window.__syncDateUI) window.__syncDateUI();
+        }
+        renderEditor();
+        renderPreview();
+        $('pasteArea').value = '';
+        $('pastePanel').open = false;
+        toast('텍스트에서 ' + res.sections.length + '개 섹션을 채웠어요');
+      });
+    }
 
     // ---- 공유 · 복사 ----
     $('shareBtn').addEventListener('click', shareImage);

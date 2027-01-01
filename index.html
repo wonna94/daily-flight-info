@@ -615,12 +615,17 @@
       return { text: lineStr, segs: lineSegs };
     });
   }
+  // 섹션 종류별 기본 배지색 — 서로 겹치지 않는 파스텔 9색 (모두 굵은 어두운 글씨로 읽힘)
   var BADGES = {
-    green:    { bg: '#CFE8CE', fg: '#141C16' }, // 출발편 H/D · 지연
-    lavender: { bg: '#E9CAE7', fg: '#1C141E' }, // 도착편 H/D · 지연
-    blue:     { bg: '#D2E0F0', fg: '#161A22' }, // 도착편 결항
-    peach:    { bg: '#F7D6D6', fg: '#221414' }, // 출발편 결항
-    yellow:   { bg: '#FBF1C7', fg: '#222014' }  // 기타
+    depHd:     { bg: '#CFE8CE', fg: '#141C16' }, // 출발편 H/D — 연초록
+    depDelay:  { bg: '#FCE0C5', fg: '#24180F' }, // 출발편 지연 — 연살구
+    depCancel: { bg: '#F7D6D6', fg: '#221414' }, // 출발편 결항 — 연분홍
+    depDivert: { bg: '#F4BFD0', fg: '#26141B' }, // 출발편 회항 — 연장미
+    arrHd:     { bg: '#E9CAE7', fg: '#1C141E' }, // 도착편 H/D — 연보라
+    arrDelay:  { bg: '#C8ECE6', fg: '#112220' }, // 도착편 지연 — 연민트
+    arrCancel: { bg: '#D2E0F0', fg: '#161A22' }, // 도착편 결항 — 연파랑
+    arrDivert: { bg: '#DDD6FA', fg: '#181426' }, // 도착편 회항 — 연라일락
+    other:     { bg: '#FBF1C7', fg: '#222014' }  // 기타 — 연노랑
   };
   var PASTEL_COLORS = [
     { name: '연초록', bg: '#CFE8CE', fg: '#141C16' },
@@ -632,7 +637,8 @@
     { name: '연민트', bg: '#C8ECE6', fg: '#112220' },
     { name: '연하늘', bg: '#C9ECFA', fg: '#122026' },
     { name: '연라일락', bg: '#DDD6FA', fg: '#181426' },
-    { name: '연회색', bg: '#E5E7EB', fg: '#18181B' }
+    { name: '연회색', bg: '#E5E7EB', fg: '#18181B' },
+    { name: '연장미', bg: '#F4BFD0', fg: '#26141B' }
   ];
 
   function getBadgeStyle(secOrTitle, customBg) {
@@ -645,7 +651,43 @@
     var title = (secOrTitle && typeof secOrTitle === 'object') ? secOrTitle.title : secOrTitle;
     var bg = (secOrTitle && typeof secOrTitle === 'object') ? secOrTitle.bg : '';
     if (bg) return getBadgeStyle(title, bg);
-    return BADGES[badgeKey(title)];
+    return BADGES[badgeKey(title)] || BADGES.other;
+  }
+
+  // 섹션 목록 전체의 배지 색을 순서대로 계산한다.
+  // - 수동으로 고른 색(sec.bg)은 그대로 존중한다.
+  // - 자동 색(sec.bg 없음)은 타입 기본색을 쓰되, 앞 섹션이 이미 쓴 색(수동·자동 모두)과
+  //   겹치면 팔레트(PASTEL_COLORS)에서 아직 안 쓴 첫 번째 색을 고른다.
+  function resolveBadgeStyles(sections) {
+    var used = {};
+    var out = [];
+    (sections || []).forEach(function (sec) {
+      var st = null;
+      if (sec && sec.bg) {
+        st = getBadgeStyle(sec.title, sec.bg);
+      } else {
+        var pref = getBadgeStyle(sec ? sec.title : '');
+        if (!used[pref.bg.toLowerCase()]) {
+          st = pref;
+        } else {
+          for (var i = 0; i < PASTEL_COLORS.length; i++) {
+            if (!used[PASTEL_COLORS[i].bg.toLowerCase()]) { st = PASTEL_COLORS[i]; break; }
+          }
+          if (!st) st = pref; // 팔레트 색을 전부 쓴 경우에는 기본색으로
+        }
+      }
+      used[st.bg.toLowerCase()] = true;
+      out.push(st);
+    });
+    return out;
+  }
+
+  function badgeStyleFor(sec) {
+    var arr = resolveBadgeStyles(state.sections);
+    for (var i = 0; i < state.sections.length; i++) {
+      if (state.sections[i] === sec) return arr[i];
+    }
+    return getBadgeStyle(sec);
   }
 
   var SEC_PRESETS = {
@@ -725,12 +767,14 @@
     var t = String(title || '');
     var dep = t.indexOf('출발') >= 0;
     var arr = t.indexOf('도착') >= 0;
-    var cancel = t.indexOf('결항') >= 0;
-    if (cancel && dep) return 'peach';
-    if (cancel && arr) return 'blue';
-    if (dep) return 'green';
-    if (arr) return 'lavender';
-    return 'yellow';
+    var kind = '';
+    if (t.indexOf('결항') >= 0) kind = 'Cancel';
+    else if (t.indexOf('회항') >= 0) kind = 'Divert';
+    else if (t.indexOf('지연') >= 0) kind = 'Delay';
+    if (dep && !arr) return 'dep' + (kind || 'Hd');
+    if (arr && !dep) return 'arr' + (kind || 'Hd');
+    if (kind) return 'dep' + kind; // 출발/도착 표기가 없거나 둘 다인 제목은 종류 색으로
+    return 'other'; // 기타 · 사용자 지정 제목
   }
 
   /* ================================================================
@@ -791,15 +835,16 @@
 
   function renderPreview() {
     var title = buildTitle();
+    var resolved = resolveBadgeStyles(state.sections);
     var secs = [];
-    state.sections.forEach(function (sec) {
+    state.sections.forEach(function (sec, idx) {
       var t = normalizeText(sec.title);
       var lines = [];
       sec.lines.forEach(function (l) {
         var tx = normalizeText(l.text);
         if (tx) lines.push({ text: tx, isSub: !!l.isSub, isGray: !!l.isGray });
       });
-      if (t || lines.length) secs.push({ title: t, lines: lines, bg: sec.bg || '' });
+      if (t || lines.length) secs.push({ title: t, lines: lines, style: resolved[idx] });
     });
 
     // ----- 1차 패스: 높이 계산 -----
@@ -866,7 +911,7 @@
     }
 
     laid.forEach(function (item) {
-      var st = getBadgeStyle(item.sec);
+      var st = item.sec.style || getBadgeStyle(item.sec);
       ctx.fillStyle = st.bg;
       ctx.fillRect(PAD_X, item.badgeTop, item.bw, BADGE_H);
       if (item.sec.title) {
@@ -1200,12 +1245,27 @@
     ta.style.height = Math.max(34, ta.scrollHeight) + 'px';
   }
 
-  function paintTitleInput(input, title, customBg) {
-    var t = String(title || '').trim();
-    if (!t && !customBg) { input.style.background = '#F1F5F9'; input.style.color = '#0F172A'; return; }
-    var st = getBadgeStyle(t, customBg);
+  function paintTitleInput(input, sec) {
+    var t = String(sec && sec.title || '').trim();
+    if (!t && !(sec && sec.bg)) { input.style.background = '#F1F5F9'; input.style.color = '#0F172A'; return; }
+    var st = badgeStyleFor(sec);
     input.style.background = st.bg;
     input.style.color = st.fg;
+  }
+
+  // 섹션 목록의 배지색이 바뀔 때(제목 수정·순서 변경·색 선택) 편집기 머리 배지들을 다시 칠한다.
+  function refreshBadgeColors() {
+    var list = $('sectionList');
+    if (!list) return;
+    var cards = list.querySelectorAll('.sec-card');
+    for (var i = 0; i < cards.length && i < state.sections.length; i++) {
+      var sec = state.sections[i];
+      var st = badgeStyleFor(sec);
+      var inp = cards[i].querySelector('.sec-title');
+      var btn = cards[i].querySelector('.sec-color-btn');
+      if (inp) paintTitleInput(inp, sec);
+      if (btn) btn.style.background = st.bg;
+    }
   }
 
   function iconBtn(label, aria, onClick, disabled, danger) {
@@ -1306,11 +1366,10 @@
     titleInput.value = sec.title;
     titleInput.placeholder = '섹션 제목';
     titleInput.setAttribute('aria-label', '섹션 제목');
-    paintTitleInput(titleInput, sec.title, sec.bg);
+    paintTitleInput(titleInput, sec);
     titleInput.addEventListener('input', function () {
       sec.title = titleInput.value;
-      paintTitleInput(titleInput, sec.title, sec.bg);
-      if (colorBtn) colorBtn.style.background = getBadgeStyle(sec).bg;
+      refreshBadgeColors();
       renderPreview();
     });
     titleInput.addEventListener('blur', function () {
@@ -1318,10 +1377,9 @@
       if (n !== titleInput.value) {
         titleInput.value = n;
         sec.title = n;
-        paintTitleInput(titleInput, n, sec.bg);
-        if (colorBtn) colorBtn.style.background = getBadgeStyle(sec).bg;
-        renderPreview();
       }
+      refreshBadgeColors();
+      renderPreview();
     });
     head.appendChild(titleInput);
 
@@ -1330,7 +1388,7 @@
     colorBtn.className = 'sec-color-btn';
     colorBtn.title = '배지 바탕색 고르기';
     colorBtn.setAttribute('aria-label', '배지 바탕색 고르기');
-    colorBtn.style.background = getBadgeStyle(sec).bg;
+    colorBtn.style.background = badgeStyleFor(sec).bg;
     colorBtn.addEventListener('click', function () {
       if (window.__openColorPicker) window.__openColorPicker(sec);
     });
@@ -2194,12 +2252,12 @@
       }
     });
 
-    // ---- 섹션 바탕색 피커 (파스텔 10색) ----
+    // ---- 섹션 바탕색 피커 (파스텔 11색) ----
     var activeColorSec = null;
     function renderPastelGrid() {
       var grid = $('pastelGrid');
       grid.innerHTML = '';
-      var curBg = activeColorSec ? (activeColorSec.bg || getBadgeStyle(activeColorSec).bg) : '';
+      var curBg = activeColorSec ? badgeStyleFor(activeColorSec).bg : '';
       PASTEL_COLORS.forEach(function (c) {
         var btn = document.createElement('button');
         btn.type = 'button';

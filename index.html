@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>비행편 특이사항</title>
 <meta name="description" content="게시판에 올라온 비행편 특이사항 사진을 굵은 글씨 + 파스텔 배지 카드 이미지로 정리하는 도구">
 <meta name="theme-color" content="#F5F7FB">
@@ -134,8 +134,8 @@
   }
   .pill.on { background: var(--blue); border-color: var(--blue); color: #FFFFFF; box-shadow: 0 4px 10px rgba(37, 99, 235, .25); }
   .shift-custom {
-    width: 100%; height: 36px; border-radius: 999px; border: 1px solid var(--border);
-    padding: 0 10px; font-size: 16px; font-weight: 600; color: var(--text);
+    width: 100%; height: 32px; border-radius: 999px; border: 1px solid var(--border);
+    padding: 0 10px; font-size: 12px; font-weight: 600; color: var(--text);
     background: #FFFFFF; text-align: center; outline: none;
   }
   .shift-custom:focus { border-color: #93C5FD; box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
@@ -197,8 +197,8 @@
   }
   .sec-head { display: flex; align-items: center; gap: 6px; }
   .sec-title {
-    flex: 1; min-width: 0; border: none; border-radius: 8px; height: 38px; padding: 0 9px;
-    font-size: 16px; font-weight: 800; letter-spacing: -0.01em; outline: none;
+    flex: 1; min-width: 0; border: none; border-radius: 8px; height: 36px; padding: 0 9px;
+    font-size: 13.5px; font-weight: 800; letter-spacing: -0.01em; outline: none;
     background: var(--slate-soft); color: var(--text);
   }
   .sec-title:focus { box-shadow: 0 0 0 2px rgba(37, 99, 235, .35); }
@@ -257,7 +257,7 @@
 
   .line-text {
     flex: 1; min-width: 0; border: 1px solid transparent; background: transparent; border-radius: 8px;
-    padding: 5px 6px; font-size: 16px; line-height: 1.4; font-weight: 500; color: var(--text);
+    padding: 5px 6px; font-size: 13.5px; line-height: 1.4; font-weight: 500; color: var(--text);
     outline: none; min-height: 30px; display: block;
     white-space: pre-wrap; word-break: break-word; cursor: text;
     -webkit-user-select: text; user-select: text;
@@ -267,7 +267,7 @@
   .btn-xs.tb-black { background: #FFFFFF; border-color: #CBD5E1; color: #141418; }
   .sec-body {
     width: 100%; min-height: 76px; border: 1px solid var(--border); border-radius: 10px;
-    background: #FFFFFF; padding: 9px 11px; font-size: 16px; line-height: 1.55;
+    background: #FFFFFF; padding: 9px 11px; font-size: 13.5px; line-height: 1.55;
     font-weight: 500; color: var(--text); outline: none; display: block;
     white-space: pre-wrap; word-break: break-word; cursor: text;
     -webkit-user-select: text; user-select: text;
@@ -279,13 +279,13 @@
   .sec-body:empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; }
   .sec-flight-row { display: flex; align-items: stretch; gap: 6px; margin-top: 2px; }
   .sec-flight-input {
-    flex: 1 1 auto; min-width: 0; height: 38px; border-radius: 9px;
+    flex: 1 1 auto; min-width: 0; height: 34px; border-radius: 9px;
     border: 1px solid var(--border); background: #FFFFFF; padding: 0 10px;
-    font-size: 16px; font-weight: 600; color: var(--text); outline: none;
+    font-size: 13px; font-weight: 600; color: var(--text); outline: none;
   }
   .sec-flight-input:focus { border-color: #93C5FD; box-shadow: 0 0 0 3px rgba(37, 99, 235, .10); }
   .sec-flight-btn {
-    appearance: none; flex: 0 0 auto; height: 38px; padding: 0 12px; border-radius: 9px;
+    appearance: none; flex: 0 0 auto; height: 34px; padding: 0 12px; border-radius: 9px;
     border: 1px solid #C7D9FF; background: #EEF4FF; color: #1F5FD6;
     font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
   }
@@ -314,12 +314,11 @@
 
   .add-sec { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .add-sec select, .add-sec input {
-    height: 40px; border-radius: 10px; border: 1px solid var(--border); background: #FFFFFF;
-    font-size: 16px; font-weight: 600; color: var(--text); padding: 0 9px; outline: none;
+    height: 36px; border-radius: 10px; border: 1px solid var(--border); background: #FFFFFF;
+    font-size: 12.5px; font-weight: 600; color: var(--text); padding: 0 9px; outline: none;
   }
   .add-sec select:focus, .add-sec input:focus { border-color: #93C5FD; }
   .add-sec input { flex: 1 1 120px; min-width: 0; }
-  .add-sec .btn-sm { height: 40px; }
 
   details.panel { border: 1px solid var(--border); border-radius: 14px; background: #FAFBFD; }
   details.panel summary {
@@ -331,7 +330,7 @@
   .panel-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; }
   #pasteArea {
     width: 100%; min-height: 120px; border: 1px solid var(--border); border-radius: 10px;
-    padding: 9px 10px; font-size: 16px; line-height: 1.45; resize: vertical; background: #FFFFFF; outline: none;
+    padding: 9px 10px; font-size: 13px; line-height: 1.45; resize: vertical; background: #FFFFFF; outline: none;
   }
   #pasteArea:focus { border-color: #93C5FD; }
 
@@ -368,7 +367,7 @@
   .modal p b { color: var(--text); word-break: break-all; }
   .modal input[type="url"] {
     height: 44px; border: 1px solid var(--border); border-radius: 12px; padding: 0 12px;
-    font-size: 16px; width: 100%; outline: none; background: #FFFFFF;
+    font-size: 14px; width: 100%; outline: none; background: #FFFFFF;
   }
   .modal input[type="url"]:focus { border-color: #93C5FD; box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
   .modal-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -387,10 +386,6 @@
     max-width: calc(100vw - 32px); text-align: center;
   }
   .toast.show { opacity: .94; transform: translate(-50%, 0); }
-
-  /* iOS Safari는 포커스된 입력칸 글씨가 16px 미만이면 화면을 자동 확대한다.
-     편집 가능한 모든 컨트롤은 글씨를 16px 이상으로 고정해 자동 확대를 막는다. */
-  input:not([type="hidden"]):not([type="file"]), select, textarea, [contenteditable="true"] { font-size: 16px !important; }
 </style>
 </head>
 <body>
@@ -457,7 +452,7 @@
           <button type="button" class="pill" data-shift="13:00">13:00</button>
           <button type="button" class="pill" data-shift="21:30">21:30</button>
         </div>
-        <input type="text" class="shift-custom" id="shiftCustomInput" inputmode="numeric" maxlength="5" placeholder="예: 2350" aria-label="기준 시간 수기 입력">
+        <input type="text" class="shift-custom" id="shiftCustomInput" inputmode="numeric" maxlength="5" placeholder="입력 (예: 2350)" aria-label="기준 시간 수기 입력">
       </div>
     </div>
   </section>

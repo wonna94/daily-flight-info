@@ -771,6 +771,20 @@
     return CONFIRM_NOTE_RE.test(String(plain || '').trim());
   }
 
+  // 확인·전달 메모 줄은 자체 회색 여부(isGray)가 false여도 바로 위 줄(항공편 머리줄·설명 줄)이
+  // 회색이면 그 회색 상태를 그대로 물려받는다. (예: 회색 취소선 블록 아래 "(입국장 직원 전달 15:34)")
+  // 글자별로 직접 칠한 색([[g]]·[[k]]·[[r]])은 렌더링에서 그 태그가 우선하므로 수동 색 지정은 그대로 동작한다.
+  function inheritConfirmNoteGray(lines) {
+    if (!Array.isArray(lines)) return lines;
+    for (var i = 1; i < lines.length; i++) {
+      var ln = lines[i], prev = lines[i - 1];
+      if (!ln || !prev || ln.isGray || !prev.isGray) continue;
+      var plain = stripRedTags(String(ln.text || '')).trim();
+      if (isConfirmNoteLine(plain)) ln.isGray = true;
+    }
+    return lines;
+  }
+
   function badgeKey(title) {
     var t = String(title || '');
     var dep = t.indexOf('출발') >= 0;
@@ -855,7 +869,7 @@
         var isSub = !!l.isSub || isConfirmNoteLine(plain);
         lines.push({ text: tx, isSub: isSub, isGray: !!l.isGray });
       });
-      if (t || lines.length) secs.push({ title: t, lines: lines, style: resolved[idx] });
+      if (t || lines.length) secs.push({ title: t, lines: inheritConfirmNoteGray(lines), style: resolved[idx] });
     });
 
     // ----- 1차 패스: 높이 계산 -----
@@ -1841,7 +1855,7 @@
       throw new Error('사진에서 비행편 특이사항을 찾지 못했어요. 사진이 선명한지 확인하거나 직접 편집해 주세요.');
     }
 
-    sections.forEach(function (s) { s.lines = sortLinesBySchedTime(s.lines); });
+    sections.forEach(function (s) { s.lines = inheritConfirmNoteGray(sortLinesBySchedTime(s.lines)); });
     state.sections = sections;
     state.sample = false;
     // 사진 위에 날짜가 있으면 그 날짜로, 없으면 오늘(KST) 날짜로

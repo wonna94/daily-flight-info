@@ -763,6 +763,13 @@
     return t;
   }
 
+  // "(AK확인 06:50)", "(ZE 확인 12:58)", "(담당자 확인)" 같은 괄호 확인 메모는
+  // 항공편 머리줄이 아니라 "- ..." 설명 줄과 똑같은 하위 줄(작은 글씨·연한 글씨색)로 그린다.
+  var CONFIRM_NOTE_RE = /^[（(][^()（）]*확인[^()（）]*[）)]$/;
+  function isConfirmNoteLine(plain) {
+    return CONFIRM_NOTE_RE.test(String(plain || '').trim());
+  }
+
   function badgeKey(title) {
     var t = String(title || '');
     var dep = t.indexOf('출발') >= 0;
@@ -842,7 +849,10 @@
       var lines = [];
       sec.lines.forEach(function (l) {
         var tx = normalizeText(l.text);
-        if (tx) lines.push({ text: tx, isSub: !!l.isSub, isGray: !!l.isGray });
+        if (!tx) return;
+        var plain = stripRedTags(tx).trim();
+        var isSub = !!l.isSub || isConfirmNoteLine(plain);
+        lines.push({ text: tx, isSub: isSub, isGray: !!l.isGray });
       });
       if (t || lines.length) secs.push({ title: t, lines: lines, style: resolved[idx] });
     });
@@ -1095,7 +1105,7 @@
       if (!t) return null;
       var plain = stripRedTags(t).trim();
       if (!plain) return null;
-      var isSub = /^[-–—]/.test(plain);
+      var isSub = /^[-–—•·]/.test(plain) || isConfirmNoteLine(plain);
       return { text: t, isSub: isSub, isGray: false };
     }).filter(Boolean);
   }
@@ -1139,7 +1149,7 @@
       if (!t) return;
       var plain = stripRedTags(t).trim();
       if (!plain) return;
-      var isSub = /^[-–—•·]/.test(plain);
+      var isSub = /^[-–—•·]/.test(plain) || isConfirmNoteLine(plain);
       if (!isSub && isFlightHeadLine(plain)) {
         blocks.push({ lines: [t], min: extractSchedMinutes(plain), idx: idx });
       } else if (blocks.length) {
@@ -1163,7 +1173,7 @@
     var preamble = [];
     lines.forEach(function (l, idx) {
       var plain = stripRedTags(String((l && l.text) || '')).trim();
-      var isSub = !!(l && l.isSub) || /^[-–—•·]/.test(plain);
+      var isSub = !!(l && l.isSub) || /^[-–—•·]/.test(plain) || isConfirmNoteLine(plain);
       if (!isSub && isFlightHeadLine(plain)) {
         blocks.push({ items: [l], min: extractSchedMinutes(plain), idx: idx });
       } else if (blocks.length) {
@@ -1691,6 +1701,12 @@
         return;
       }
 
+      if (isConfirmNoteLine(line)) {
+        if (!cur) { cur = { title: '기타', lines: [] }; sections.push(cur); }
+        cur.lines.push({ text: normalizeText(line), isSub: true, isGray: false });
+        return;
+      }
+
       var isHeader = !TIME_RE.test(line) && !FLIGHT_RE.test(line);
       if (isHeader) {
         cur = { title: normalizeText(line), lines: [] };
@@ -1808,12 +1824,14 @@
         var isSub = !!(l && typeof l === 'object' && l.isSub);
         var isGray = !!(l && typeof l === 'object' && l.isGray);
         if (!text) return;
+        var confirm = isConfirmNoteLine(text);
         if (/^[-–—]/.test(text)) {
           isSub = true;
           text = '- ' + text.replace(/^[-–—]\s*/, '');
-        } else if (isSub) {
+        } else if (isSub && !confirm) {
           text = '- ' + text;
         }
+        if (confirm) isSub = true; // 괄호 확인 메모는 '-' 접두사 없이 설명 줄 스타일로
         lines.push({ text: text, isSub: isSub, isGray: isGray });
       });
       if (title || lines.length) sections.push({ title: title, lines: lines });

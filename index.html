@@ -277,20 +277,27 @@
   .sec-body .hl-gray { color: #9CA3AF !important; }
   .sec-body .hl-black { color: #141418 !important; font-weight: 600; }
   .sec-body:empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; }
-  .sec-flight-row { display: flex; align-items: stretch; gap: 6px; margin-top: 2px; }
+  .sec-flight-row { display: flex; align-items: stretch; gap: 5px; margin-top: 2px; }
   .sec-flight-input {
     flex: 1 1 auto; min-width: 0; height: 34px; border-radius: 9px;
     border: 1px solid var(--border); background: #FFFFFF; padding: 0 10px;
     font-size: 13px; font-weight: 600; color: var(--text); outline: none;
   }
+  .sec-flight-input::placeholder { font-size: 12.5px; }
   .sec-flight-input:focus { border-color: #93C5FD; box-shadow: 0 0 0 3px rgba(37, 99, 235, .10); }
   .sec-flight-btn {
-    appearance: none; flex: 0 0 auto; height: 34px; padding: 0 12px; border-radius: 9px;
+    appearance: none; flex: 0 0 auto; width: 38px; height: 34px; padding: 0; border-radius: 9px;
     border: 1px solid #C7D9FF; background: #EEF4FF; color: #1F5FD6;
-    font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    font-size: 15px; line-height: 1; font-weight: 700; cursor: pointer; white-space: nowrap;
+    display: inline-flex; align-items: center; justify-content: center; touch-action: manipulation;
   }
   .sec-flight-btn:active { opacity: .75; }
   .sec-flight-btn:disabled { opacity: .55; cursor: default; }
+  .sec-flight-row .sec-tb-btn {
+    flex: 0 0 auto; height: 34px; padding: 0 7px; border-radius: 9px;
+    font-size: 12px; line-height: 1; touch-action: manipulation;
+    -webkit-user-select: none; user-select: none;
+  }
   .line-text.is-gray { color: #9CA3AF; }
   .line-text .hl-red { color: #DC2626 !important; font-weight: 700; }
   .line-text .hl-gray { color: #9CA3AF !important; }
@@ -464,10 +471,7 @@
         <div class="summary" id="summaryLabel"></div>
       </div>
       <div class="head-actions">
-        <button type="button" class="btn-xs tb-gray" id="tbGrayBtn" title="선택한 글자(또는 줄)를 회색으로">회색</button>
-        <button type="button" class="btn-xs tb-red" id="tbRedBtn" title="선택한 글자(또는 줄)를 빨간색으로">빨강</button>
-        <button type="button" class="btn-xs tb-black" id="tbBlackBtn" title="선택한 글자(또는 줄)를 검정색으로">검정</button>
-        <button type="button" class="btn-xs" id="clearBtn">비우기</button>
+        <button type="button" class="btn-xs" id="clearBtn">초기화</button>
       </div>
     </div>
     <div class="notice" id="sampleNotice" hidden>아래에서 내용을 직접 고칠 수 있어요.</div>
@@ -1554,7 +1558,7 @@
     var fInput = document.createElement('input');
     fInput.type = 'text';
     fInput.className = 'sec-flight-input';
-    fInput.placeholder = '편명 조회 (예: KE853)';
+    fInput.placeholder = '편명 (KE853)';
     fInput.enterKeyHint = 'search';
     fInput.setAttribute('aria-label', '실시간 항공편 조회');
     var fComp = false;
@@ -1570,7 +1574,9 @@
     var fBtn = document.createElement('button');
     fBtn.type = 'button';
     fBtn.className = 'sec-flight-btn';
-    fBtn.textContent = '🔍 조회';
+    fBtn.textContent = '🔍';
+    fBtn.setAttribute('aria-label', '편명 조회');
+    fBtn.title = '편명 조회';
 
     async function runFlightLookup() {
       var q = convertNoteJamo(fInput.value).replace(/\s+/g, '').toUpperCase();
@@ -1578,7 +1584,7 @@
       fInput.blur();
       fBtn.disabled = true;
       var origLabel = fBtn.textContent;
-      fBtn.textContent = '조회 중…';
+      fBtn.textContent = '…';
       try {
         var resp = await fetch('https://icn-flight-api.vercel.app/api/flight?q=' + encodeURIComponent(q));
         var data = await resp.json().catch(function () { return null; });
@@ -1628,6 +1634,23 @@
 
     fRow.appendChild(fInput);
     fRow.appendChild(fBtn);
+
+    // 섹션별 글자색 버튼 — 드래그한 선택 영역을 유지한 채 이 섹션 본문에 바로 적용
+    [['g', '회색', 'tb-gray', '회색'], ['r', '빨강', 'tb-red', '빨간색'], ['k', '검정', 'tb-black', '검정색']].forEach(function (cfg) {
+      var cb = document.createElement('button');
+      cb.type = 'button';
+      cb.className = 'btn-xs sec-tb-btn ' + cfg[2];
+      cb.textContent = cfg[1];
+      cb.title = '이 섹션에서 선택한 글자(또는 본문 전체)를 ' + cfg[3] + '으로';
+      cb.setAttribute('aria-label', '이 섹션 글자를 ' + cfg[3] + '으로');
+      var fn = function (ev) { applyToolbarColor(cfg[0], cfg[3], ev, body); };
+      cb.addEventListener('pointerdown', fn);
+      cb.addEventListener('touchstart', fn, { passive: false });
+      cb.addEventListener('mousedown', fn);
+      cb.addEventListener('click', fn);
+      fRow.appendChild(cb);
+    });
+
     card.appendChild(fRow);
 
     return card;
@@ -2091,6 +2114,63 @@
     return shortMD() + ' ' + SEC_PRESETS[key];
   }
 
+  // 글자색(회색 / 빨강 / 검정) 적용 — 섹션별 버튼에서 호출.
+  // scopeBody가 있으면 그 섹션 본문의 선택 영역(또는 본문 전체)에만 적용한다.
+  var lastTbApply = 0;
+  function applyToolbarColor(code, label, e, scopeBody) {
+    if (e) e.preventDefault();
+    var now = Date.now();
+    if (now - lastTbApply < 280) return;
+    lastTbApply = now;
+
+    var sel = window.getSelection ? window.getSelection() : null;
+    if (sel && sel.rangeCount && !sel.isCollapsed) {
+      var rng = sel.getRangeAt(0);
+      var nd = rng.startContainer.nodeType === 1 ? rng.startContainer : rng.startContainer.parentNode;
+      var edNow = nd && nd.closest ? nd.closest('.sec-body') : null;
+      if (edNow && (!scopeBody || edNow === scopeBody)) {
+        var offsNow = getPlainOffsets(edNow, rng);
+        if (offsNow) {
+          edNow._lastSel = offsNow;
+          window.__lastRedTarget = { ta: edNow, start: offsNow.start, end: offsNow.end };
+          window.__lastFocusedLine = edNow;
+        }
+      }
+    }
+
+    var target = window.__lastRedTarget;
+    if (scopeBody && (!target || target.ta !== scopeBody)) target = null;
+    if (target && target.ta && document.body.contains(target.ta) && target.end > target.start) {
+      var ta = target.ta;
+      var nextRaw = setColorRangeOnRaw(editableToRaw(ta), target.start, target.end, code);
+      ta.innerHTML = rawToEditableHtml(nextRaw);
+      if (ta._sec) ta._sec.lines = rawToLines(nextRaw);
+      ta._lastSel = null;
+      window.__lastRedTarget = null;
+      if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (_) {} }
+      state.sample = false;
+      renderPreview();
+      toast('선택한 글자를 ' + label + '으로 바꿨어요');
+      return;
+    }
+
+    // 드래그한 글자가 없으면 대상 텍스트 상자 전체에 적용
+    var boxEl = scopeBody || window.__lastFocusedLine;
+    if (boxEl && document.body.contains(boxEl) && boxEl._sec) {
+      var plain = stripRedTags(editableToRaw(boxEl));
+      var nextAll = code === 'k' ? plain : ('[[' + code + ']]' + plain + '[[/' + code + ']]');
+      boxEl.innerHTML = rawToEditableHtml(nextAll);
+      boxEl._sec.lines = rawToLines(nextAll);
+      boxEl._lastSel = null;
+      state.sample = false;
+      renderPreview();
+      toast('상자 전체를 ' + label + '으로 바꿨어요');
+      return;
+    }
+
+    toast('먼저 글자를 드래그하거나 입력칸을 눌러 주세요');
+  }
+
   function bindEvents() {
     // iOS Safari 글자 드래그(선택 영역) 실시간 저장 (섹션 텍스트 상자)
     document.addEventListener('selectionchange', function () {
@@ -2105,69 +2185,6 @@
       el._lastSel = offs;
       window.__lastRedTarget = { ta: el, start: offs.start, end: offs.end };
       window.__lastFocusedLine = el;
-    });
-
-    // 결과 편집 상단 툴바: 회색 / 빨강 / 검정
-    var lastTbApply = 0;
-    function applyToolbarColor(code, label, e) {
-      if (e) e.preventDefault();
-      var now = Date.now();
-      if (now - lastTbApply < 280) return;
-      lastTbApply = now;
-
-      var sel = window.getSelection ? window.getSelection() : null;
-      if (sel && sel.rangeCount && !sel.isCollapsed) {
-        var rng = sel.getRangeAt(0);
-        var nd = rng.startContainer.nodeType === 1 ? rng.startContainer : rng.startContainer.parentNode;
-        var edNow = nd && nd.closest ? nd.closest('.sec-body') : null;
-        if (edNow) {
-          var offsNow = getPlainOffsets(edNow, rng);
-          if (offsNow) {
-            edNow._lastSel = offsNow;
-            window.__lastRedTarget = { ta: edNow, start: offsNow.start, end: offsNow.end };
-            window.__lastFocusedLine = edNow;
-          }
-        }
-      }
-
-      var target = window.__lastRedTarget;
-      if (target && target.ta && document.body.contains(target.ta) && target.end > target.start) {
-        var ta = target.ta;
-        var nextRaw = setColorRangeOnRaw(editableToRaw(ta), target.start, target.end, code);
-        ta.innerHTML = rawToEditableHtml(nextRaw);
-        if (ta._sec) ta._sec.lines = rawToLines(nextRaw);
-        ta._lastSel = null;
-        window.__lastRedTarget = null;
-        if (window.getSelection) { try { window.getSelection().removeAllRanges(); } catch (_) {} }
-        state.sample = false;
-        renderPreview();
-        toast('선택한 글자를 ' + label + '으로 바꿨어요');
-        return;
-      }
-
-      // 드래그한 글자가 없으면 마지막으로 누른 텍스트 상자 전체에 적용
-      var boxEl = window.__lastFocusedLine;
-      if (boxEl && document.body.contains(boxEl) && boxEl._sec) {
-        var plain = stripRedTags(editableToRaw(boxEl));
-        var nextAll = code === 'k' ? plain : ('[[' + code + ']]' + plain + '[[/' + code + ']]');
-        boxEl.innerHTML = rawToEditableHtml(nextAll);
-        boxEl._sec.lines = rawToLines(nextAll);
-        state.sample = false;
-        renderPreview();
-        toast('상자 전체를 ' + label + '으로 바꿨어요');
-        return;
-      }
-
-      toast('먼저 글자를 드래그하거나 입력칸을 눌러 주세요');
-    }
-    [['tbGrayBtn', 'g', '회색'], ['tbRedBtn', 'r', '빨간색'], ['tbBlackBtn', 'k', '검정색']].forEach(function (cfg) {
-      var btn = $(cfg[0]);
-      if (!btn) return;
-      var fn = function (ev) { applyToolbarColor(cfg[1], cfg[2], ev); };
-      btn.addEventListener('pointerdown', fn);
-      btn.addEventListener('touchstart', fn, { passive: false });
-      btn.addEventListener('mousedown', fn);
-      btn.addEventListener('click', fn);
     });
 
     // ---- 업로드 ----
@@ -2416,7 +2433,7 @@
       state.sample = false;
       renderEditor();
       renderPreview();
-      toast('내용을 비웠어요');
+      toast('내용을 초기화했어요');
     });
 
     // ---- 섹션 추가 ----

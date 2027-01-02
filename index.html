@@ -262,9 +262,6 @@
     white-space: pre-wrap; word-break: break-word; cursor: text;
     -webkit-user-select: text; user-select: text;
   }
-  .btn-xs.tb-gray { background: #EEF0F3; border-color: #D1D5DB; color: #6B7280; }
-  .btn-xs.tb-red { background: #FEF2F2; border-color: #FECACA; color: #DC2626; }
-  .btn-xs.tb-black { background: #FFFFFF; border-color: #CBD5E1; color: #141418; }
   .sec-body {
     width: 100%; min-height: 76px; border: 1px solid var(--border); border-radius: 10px;
     background: #FFFFFF; padding: 9px 11px; font-size: 13.5px; line-height: 1.55;
@@ -277,7 +274,7 @@
   .sec-body .hl-gray { color: #9CA3AF !important; }
   .sec-body .hl-black { color: #141418 !important; font-weight: 600; }
   .sec-body:empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; }
-  .sec-flight-row { display: flex; align-items: stretch; gap: 5px; margin-top: 2px; }
+  .sec-flight-row { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
   .sec-flight-input {
     flex: 1 1 auto; min-width: 0; height: 34px; border-radius: 9px;
     border: 1px solid var(--border); background: #FFFFFF; padding: 0 10px;
@@ -293,11 +290,23 @@
   }
   .sec-flight-btn:active { opacity: .75; }
   .sec-flight-btn:disabled { opacity: .55; cursor: default; }
+  /* 섹션별 글자색 점 — 섹션 제목 옆 배지 색 버튼과 같은 28px 원형(터치 영역 32×34) */
   .sec-flight-row .sec-tb-btn {
-    flex: 0 0 auto; height: 34px; padding: 0 7px; border-radius: 9px;
-    font-size: 12px; line-height: 1; touch-action: manipulation;
+    appearance: none; flex: 0 0 auto; width: 32px; height: 34px; padding: 0;
+    border: none; background: transparent; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    touch-action: manipulation;
     -webkit-user-select: none; user-select: none;
   }
+  .sec-flight-row .sec-tb-btn::before {
+    content: ""; display: block; width: 28px; height: 28px; border-radius: 999px;
+    border: 2px solid #FFFFFF; box-shadow: 0 0 0 1px #CBD5E1;
+    transition: transform .1s ease;
+  }
+  .sec-flight-row .sec-tb-btn.tb-gray::before { background: #9CA3AF; }
+  .sec-flight-row .sec-tb-btn.tb-red::before { background: #DC2626; }
+  .sec-flight-row .sec-tb-btn.tb-black::before { background: #141418; }
+  .sec-flight-row .sec-tb-btn:active::before { transform: scale(.9); }
   .line-text.is-gray { color: #9CA3AF; }
   .line-text .hl-red { color: #DC2626 !important; font-weight: 700; }
   .line-text .hl-gray { color: #9CA3AF !important; }
@@ -1639,10 +1648,9 @@
     [['g', '회색', 'tb-gray', '회색'], ['r', '빨강', 'tb-red', '빨간색'], ['k', '검정', 'tb-black', '검정색']].forEach(function (cfg) {
       var cb = document.createElement('button');
       cb.type = 'button';
-      cb.className = 'btn-xs sec-tb-btn ' + cfg[2];
-      cb.textContent = cfg[1];
+      cb.className = 'sec-tb-btn ' + cfg[2];
       cb.title = '이 섹션에서 선택한 글자(또는 본문 전체)를 ' + cfg[3] + '으로';
-      cb.setAttribute('aria-label', '이 섹션 글자를 ' + cfg[3] + '으로');
+      cb.setAttribute('aria-label', cfg[1]);
       var fn = function (ev) { applyToolbarColor(cfg[0], cfg[3], ev, body); };
       cb.addEventListener('pointerdown', fn);
       cb.addEventListener('touchstart', fn, { passive: false });

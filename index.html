@@ -1932,11 +1932,13 @@
     return blocks.join('\n\n');
   }
 
-  function canvasBlob() {
+  function canvasBlob(mimeType, quality) {
+    var type = mimeType || 'image/png';
     return new Promise(function (resolve) {
       var c = $('previewCanvas');
-      if (c.toBlob) c.toBlob(function (b) { resolve(b); }, 'image/png');
-      else resolve(null);
+      if (!c.toBlob) { resolve(null); return; }
+      if (quality == null) c.toBlob(function (b) { resolve(b); }, type);
+      else c.toBlob(function (b) { resolve(b); }, type, quality);
     });
   }
 
@@ -1959,11 +1961,12 @@
 
   function shareImage() {
     if (!hasContent()) { toast('공유할 내용이 없어요'); return; }
-    var fname = '비행편-특이사항-' + state.date + '.png';
-    canvasBlob().then(function (blob) {
+    // 카톡 iOS 공유 시트 썸네일 선명도 테스트: 공유용은 고화질 JPG(0.95), 사진첩 수동 저장(downloadImage)은 무손실 PNG 유지
+    var fname = '비행편-특이사항-' + state.date + '.jpg';
+    canvasBlob('image/jpeg', 0.95).then(function (blob) {
       if (!blob) throw new Error('no blob');
       var file;
-      try { file = new File([blob], fname, { type: 'image/png' }); }
+      try { file = new File([blob], fname, { type: 'image/jpeg' }); }
       catch (e) { file = null; }
       if (file && canShareFile(file)) {
         return navigator.share({ files: [file] }).then(function () {
